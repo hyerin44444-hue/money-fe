@@ -1105,6 +1105,26 @@ button { cursor: pointer; font-family: inherit; }
   background: #fafafa;
 }
 .fixed-item:hover { background: #f5f6fa; }
+.fixed-group { display: flex; flex-direction: column; gap: 8px; }
+.fixed-group + .fixed-group { margin-top: 10px; }
+.fixed-group-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 4px 4px 2px;
+  border-bottom: 2px solid var(--border);
+}
+.fixed-group-name { font-size: 13px; font-weight: 700; color: var(--accent); }
+.fixed-group-total { font-size: 13px; font-weight: 700; color: var(--text-primary); }
+.fixed-drag-row.dragging { opacity: 0.4; }
+.fixed-drag-row.drag-over { box-shadow: 0 -2px 0 0 var(--accent); }
+.drag-handle {
+  cursor: grab;
+  color: var(--text-muted);
+  font-size: 14px;
+  letter-spacing: -2px;
+  user-select: none;
+}
 
 .fixed-info {
   flex: 1;

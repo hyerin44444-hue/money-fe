@@ -4,7 +4,8 @@ import { useTransactions } from '../hooks/useTransactions'
 import { applyFixedExpenses, getFixedExpenses } from '../api/client'
 import TransactionList from '../components/TransactionList'
 import TransactionForm from '../components/TransactionForm'
-import { getMatchSet } from '../utils/categoryUtils'
+import { getMultiMatchSet } from '../utils/categoryUtils'
+import CategoryFilter from '../components/CategoryFilter'
 export default function HistoryPage() {
   const today = dayjs()
   const [year, setYear] = useState(today.year())
@@ -12,8 +13,8 @@ export default function HistoryPage() {
   const [showForm, setShowForm] = useState(false)
   const [editTarget, setEditTarget] = useState(null)
   const [fixedNames, setFixedNames] = useState(new Set())
-  const [selectedParent, setSelectedParent] = useState('전체')
-  const [selectedSub, setSelectedSub] = useState(null)
+  const [selectedParents, setSelectedParents] = useState(new Set())
+  const [selectedSubs, setSelectedSubs] = useState(new Set())
   const [irregularFilter, setIrregularFilter] = useState('all')
   const [fixedFilter, setFixedFilter] = useState('all')
   const [fixedList, setFixedList] = useState([])
@@ -47,19 +48,8 @@ export default function HistoryPage() {
     })
   })()
 
-  // 2단계: 선택된 부모의 하위 카테고리 목록
-  const subOptions = selectedParent !== '전체'
-    ? categories
-        .filter((c) => c.parent === selectedParent)
-        .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0))
-    : []
-
-  // 필터 집합
-  const activeFilter = (() => {
-    if (selectedParent === '전체') return null
-    if (selectedSub) return new Set([selectedSub])
-    return getMatchSet(selectedParent, categories)
-  })()
+  // 필터 집합 (여러 카테고리 선택 가능)
+  const activeFilter = getMultiMatchSet(selectedParents, selectedSubs, categories)
 
   const filtered = transactions
     .filter((t) => !activeFilter || activeFilter.has(t.category))
@@ -145,40 +135,14 @@ export default function HistoryPage() {
       </div>
 
       <div className="card card-section" style={{ padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: 12 }}>
-        {/* 카테고리 */}
-        <div>
-          <p style={{ margin: '0 0 6px', fontSize: 11, fontWeight: 600, color: 'var(--text-muted)', letterSpacing: '0.04em' }}>카테고리</p>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-            <button onClick={() => { setSelectedParent('전체'); setSelectedSub(null) }}
-              className={`btn ${selectedParent === '전체' ? 'primary' : 'secondary'}`}
-              style={{ padding: '4px 12px', fontSize: 12 }}>전체</button>
-            {parentOptions.map((p) => (
-              <button key={p.name}
-                onClick={() => { setSelectedParent(p.name); setSelectedSub(null) }}
-                className={`btn ${selectedParent === p.name ? 'primary' : 'secondary'}`}
-                style={{ padding: '4px 12px', fontSize: 12 }}>
-                {p.name}{categories.some((c) => c.parent === p.name) ? ' ▾' : ''}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* 하위 카테고리 */}
-        {subOptions.length > 0 && (
-          <div style={{ background: 'var(--bg)', borderRadius: 8, padding: '10px 12px' }}>
-            <p style={{ margin: '0 0 6px', fontSize: 11, fontWeight: 600, color: 'var(--accent)', letterSpacing: '0.04em' }}>└ {selectedParent} 세부</p>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-              <button onClick={() => setSelectedSub(null)}
-                className={`btn ${!selectedSub ? 'primary' : 'secondary'}`}
-                style={{ padding: '4px 12px', fontSize: 12 }}>전체</button>
-              {subOptions.map((s) => (
-                <button key={s.name} onClick={() => setSelectedSub(s.name)}
-                  className={`btn ${selectedSub === s.name ? 'primary' : 'secondary'}`}
-                  style={{ padding: '4px 12px', fontSize: 12 }}>{s.name}</button>
-              ))}
-            </div>
-          </div>
-        )}
+        <CategoryFilter
+          parentOptions={parentOptions}
+          categories={categories}
+          selectedParents={selectedParents}
+          setSelectedParents={setSelectedParents}
+          selectedSubs={selectedSubs}
+          setSelectedSubs={setSelectedSubs}
+        />
 
         {/* 비정기 필터 */}
         <div>

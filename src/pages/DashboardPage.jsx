@@ -6,20 +6,21 @@ import MonthCalendar from '../components/MonthCalendar'
 import BudgetStatus from '../components/BudgetStatus'
 import MonthlyOverview from '../components/MonthlyOverview'
 import MonthMemo from '../components/MonthMemo'
-import { getMatchSet } from '../utils/categoryUtils'
+import { getMultiMatchSet } from '../utils/categoryUtils'
+import CategoryFilter from '../components/CategoryFilter'
 import { getFixedExpenses } from '../api/client'
 
 export default function DashboardPage() {
   const today = dayjs()
   const [year, setYear] = useState(today.year())
   const [month, setMonth] = useState(today.month() + 1)
-  const [selectedParent, setSelectedParent] = useState('전체')
-  const [selectedSub, setSelectedSub] = useState(null)
+  const [selectedParents, setSelectedParents] = useState(new Set())
+  const [selectedSubs, setSelectedSubs] = useState(new Set())
   const [irregularFilter, setIrregularFilter] = useState('all')
   const [fixedFilter, setFixedFilter] = useState('all')
   const [fixedNames, setFixedNames] = useState(new Set())
 
-  useEffect(() => { setSelectedParent('전체'); setSelectedSub(null); setIrregularFilter('all'); setFixedFilter('all') }, [year, month])
+  useEffect(() => { setSelectedParents(new Set()); setSelectedSubs(new Set()); setIrregularFilter('all'); setFixedFilter('all') }, [year, month])
 
   useEffect(() => {
     getFixedExpenses().then((res) => setFixedNames(new Set(res.data.map((f) => f.name))))
@@ -76,60 +77,24 @@ export default function DashboardPage() {
         })
         if (parentOptions.length === 0) return null
 
-        const subOptions = selectedParent !== '전체'
-          ? categories.filter((c) => c.parent === selectedParent).sort(sortByOrder)
-          : []
-
-        const activeFilter = (() => {
-          if (selectedParent === '전체') return null
-          if (selectedSub) return new Set([selectedSub])
-          return getMatchSet(selectedParent, categories)
-        })()
+        const activeFilter = getMultiMatchSet(selectedParents, selectedSubs, categories)
 
         const calendarTx = transactions
           .filter((t) => irregularFilter === 'all' ? true : irregularFilter === 'irregular' ? t.is_irregular : !t.is_irregular)
           .filter((t) => fixedFilter === 'all' ? true : fixedFilter === 'fixed' ? fixedNames.has(t.note) : !fixedNames.has(t.note))
           .filter((t) => !activeFilter || activeFilter.has(t.category))
 
-        const filterLabel = selectedSub || selectedParent
-
         return (
           <>
             <div className="card card-section" style={{ padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: 12 }}>
-              {/* 카테고리 */}
-              <div>
-                <p style={{ margin: '0 0 6px', fontSize: 11, fontWeight: 600, color: 'var(--text-muted)', letterSpacing: '0.04em' }}>카테고리</p>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                  <button onClick={() => { setSelectedParent('전체'); setSelectedSub(null) }}
-                    className={`btn ${selectedParent === '전체' ? 'primary' : 'secondary'}`}
-                    style={{ padding: '4px 12px', fontSize: 12 }}>전체</button>
-                  {parentOptions.map((p) => (
-                    <button key={p.name}
-                      onClick={() => { setSelectedParent(p.name); setSelectedSub(null) }}
-                      className={`btn ${selectedParent === p.name ? 'primary' : 'secondary'}`}
-                      style={{ padding: '4px 12px', fontSize: 12 }}>
-                      {p.name}{categories.some((c) => c.parent === p.name) ? ' ▾' : ''}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* 하위 카테고리 */}
-              {subOptions.length > 0 && (
-                <div style={{ background: 'var(--bg)', borderRadius: 8, padding: '10px 12px' }}>
-                  <p style={{ margin: '0 0 6px', fontSize: 11, fontWeight: 600, color: 'var(--accent)', letterSpacing: '0.04em' }}>└ {selectedParent} 세부</p>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                    <button onClick={() => setSelectedSub(null)}
-                      className={`btn ${!selectedSub ? 'primary' : 'secondary'}`}
-                      style={{ padding: '4px 12px', fontSize: 12 }}>전체</button>
-                    {subOptions.map((s) => (
-                      <button key={s.name} onClick={() => setSelectedSub(s.name)}
-                        className={`btn ${selectedSub === s.name ? 'primary' : 'secondary'}`}
-                        style={{ padding: '4px 12px', fontSize: 12 }}>{s.name}</button>
-                    ))}
-                  </div>
-                </div>
-              )}
+              <CategoryFilter
+                parentOptions={parentOptions}
+                categories={categories}
+                selectedParents={selectedParents}
+                setSelectedParents={setSelectedParents}
+                selectedSubs={selectedSubs}
+                setSelectedSubs={setSelectedSubs}
+              />
 
               {/* 비정기 필터 */}
               <div>
@@ -163,7 +128,7 @@ export default function DashboardPage() {
                 </div>
               </div>
             </div>
-            <MonthCalendar year={year} month={month} transactions={calendarTx} filterCategory={filterLabel} setFilterCategory={() => {}} />
+            <MonthCalendar year={year} month={month} transactions={calendarTx} filterCategory={[...selectedParents].join(', ') || '전체'} setFilterCategory={() => {}} />
           </>
         )
       })()}

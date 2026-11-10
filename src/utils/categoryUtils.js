@@ -37,3 +37,19 @@ export function getMatchSet(selectedCat, allCats) {
   const children = allCats.filter((c) => c.parent === selectedCat).map((c) => c.name)
   return new Set([selectedCat, ...children])
 }
+
+/**
+ * 다중 선택 필터. 선택된 부모마다 세부(자식)를 따로 고른 게 있으면 그것만,
+ * 없으면 부모 + 모든 자식을 매칭한다. 아무것도 선택 안 했으면(전체) null 반환
+ */
+export function getMultiMatchSet(selectedParents, selectedSubs, allCats) {
+  if (selectedParents.size === 0) return null
+  const result = new Set()
+  selectedParents.forEach((parent) => {
+    const children = allCats.filter((c) => c.parent === parent).map((c) => c.name)
+    const chosen = children.filter((n) => selectedSubs.has(n))
+    if (chosen.length > 0) chosen.forEach((n) => result.add(n))
+    else [parent, ...children].forEach((n) => result.add(n))
+  })
+  return result
+}

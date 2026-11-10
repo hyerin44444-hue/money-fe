@@ -102,6 +102,7 @@ export const deleteHyerinGold = (id) => api.delete(`/hyerin/gold/${id}`)
 export const getFixedExpenses = () => api.get('/fixed-expenses')
 export const createFixedExpense = (data) => api.post('/fixed-expenses', data)
 export const updateFixedExpense = (id, data) => api.put(`/fixed-expenses/${id}`, data)
+export const reorderFixedExpenses = (ids) => api.put('/fixed-expenses/reorder', { ids })
 export const deleteFixedExpense = (id) => api.delete(`/fixed-expenses/${id}`)
 export const applyFixedExpenses = (year, month, ids = []) => api.post('/fixed-expenses/apply', { ids }, { params: { year, month } })
 
