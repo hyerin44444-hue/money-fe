@@ -58,6 +58,19 @@ export default function StocksPage() {
   const totalProfit   = totalCurrent - totalPurchase
   const totalRate     = totalPurchase > 0 ? (totalProfit / totalPurchase * 100) : 0
 
+  // 소유자/계좌종류에 'ISA', '연금'이 들어간 종목끼리 묶고 나머지는 개인주식
+  const typeGroups = ['ISA', '연금', '개인주식'].map((label) => {
+    const items = enriched.filter((st) => {
+      const text = `${st.owner || ''} ${st.account_type || ''}`.toUpperCase()
+      const kind = text.includes('ISA') ? 'ISA' : text.includes('연금') ? '연금' : '개인주식'
+      return kind === label
+    })
+    const purchase = items.reduce((s, st) => s + (st.purchase_value || 0), 0)
+    const current  = items.reduce((s, st) => s + (st.current_value  || 0), 0)
+    const profit   = current - purchase
+    return { label, count: items.length, purchase, current, profit, rate: purchase > 0 ? profit / purchase * 100 : 0 }
+  }).filter((g) => g.count > 0)
+
   // 소유자 → 계좌종류 → 종목 그룹핑
   const grouped = enriched.reduce((acc, st) => {
     const owner   = st.owner || '미분류'
@@ -155,6 +168,22 @@ export default function StocksPage() {
             </div>
           ))}
         </div>
+
+        {/* ISA / 연금 / 개인주식 합계 */}
+        {typeGroups.length > 0 && (
+          <div className="stock-summary-grid" style={{ marginTop: 10 }}>
+            {typeGroups.map((g) => (
+              <div key={g.label} style={{ background: 'var(--bg)', borderRadius: 10, padding: '12px 16px', border: '1px solid var(--border)' }}>
+                <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 4 }}>{g.label} <span style={{ color: 'var(--text-muted)' }}>({g.count}종목)</span></div>
+                <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>매입 <strong style={{ color: 'var(--text-primary)' }}>{fmt(Math.round(g.purchase))}원</strong></div>
+                <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--text-primary)', margin: '2px 0' }}>평가 {fmt(Math.round(g.current))}원</div>
+                <div style={{ fontSize: 13, fontWeight: 700, color: profitColor(g.profit) }}>
+                  {g.profit >= 0 ? '+' : ''}{fmt(Math.round(g.profit))}원 ({fmtRate(g.rate)})
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
 
         {/* 종목 추가/수정 팝업 */}
         {showForm && (
