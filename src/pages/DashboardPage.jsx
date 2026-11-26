@@ -5,7 +5,6 @@ import SummaryCard from '../components/SummaryCard'
 import MonthCalendar from '../components/MonthCalendar'
 import BudgetStatus from '../components/BudgetStatus'
 import MonthlyOverview from '../components/MonthlyOverview'
-import MonthMemo from '../components/MonthMemo'
 import { getMultiMatchSet } from '../utils/categoryUtils'
 import CategoryFilter from '../components/CategoryFilter'
 import { getFixedExpenses } from '../api/client'
@@ -63,9 +62,6 @@ export default function DashboardPage() {
 
       {/* 예산 현황 */}
       <BudgetStatus transactions={transactions} />
-
-      {/* 이번달 메모 */}
-      <MonthMemo year={year} month={month} />
 
       {/* 카테고리 필터 */}
       {(() => {
