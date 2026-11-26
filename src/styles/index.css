@@ -1672,6 +1672,7 @@ button { cursor: pointer; font-family: inherit; }
   grid-template-columns: repeat(3, 1fr);
   gap: 12px;
 }
+.stock-total-mobile-card { display: none; }
 .stock-detail-grid {
   display: grid;
   grid-template-columns: repeat(5, 1fr);
@@ -1703,6 +1704,9 @@ button { cursor: pointer; font-family: inherit; }
     grid-template-columns: 1fr;
     gap: 8px;
   }
+  /* 모바일: 매입/평가/손익 3칸 대신 전체주식 카드를 ISA·연금·개인주식과 같은 모양으로 */
+  .stock-total-desktop { display: none; }
+  .stock-total-mobile-card { display: block; }
   .stock-detail-grid {
     grid-template-columns: repeat(2, 1fr);
   }

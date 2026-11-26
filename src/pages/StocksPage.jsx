@@ -81,6 +81,19 @@ export default function StocksPage() {
     return acc
   }, {})
 
+  const allGroup = { label: '전체주식', count: enriched.length, purchase: totalPurchase, current: totalCurrent, profit: totalProfit, rate: totalRate }
+
+  const renderTypeCard = (g) => (
+    <div key={g.label} style={{ background: 'var(--bg)', borderRadius: 10, padding: '12px 16px', border: '1px solid var(--border)' }}>
+      <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 4 }}>{g.label} <span style={{ color: 'var(--text-muted)' }}>({g.count}종목)</span></div>
+      <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>매입 <strong style={{ color: 'var(--text-primary)' }}>{fmt(Math.round(g.purchase))}원</strong></div>
+      <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--text-primary)', margin: '2px 0' }}>평가 {fmt(Math.round(g.current))}원</div>
+      <div style={{ fontSize: 13, fontWeight: 700, color: profitColor(g.profit) }}>
+        {g.profit >= 0 ? '+' : ''}{fmt(Math.round(g.profit))}원 ({fmtRate(g.rate)})
+      </div>
+    </div>
+  )
+
   const handleSubmit = async (e) => {
     e.preventDefault()
     if (!form.name || !form.ticker || !form.quantity || !form.avg_price) return
@@ -156,7 +169,7 @@ export default function StocksPage() {
           </div>
         </div>
 
-        <div className="stock-summary-grid">
+        <div className="stock-summary-grid stock-total-desktop">
           {[
             { label: '매입금액',  value: `${fmt(Math.round(totalPurchase))}원`, color: 'var(--text-primary)' },
             { label: '평가금액',  value: `${fmt(Math.round(totalCurrent))}원`,  color: 'var(--text-primary)' },
@@ -169,19 +182,11 @@ export default function StocksPage() {
           ))}
         </div>
 
-        {/* ISA / 연금 / 개인주식 합계 */}
+        {/* ISA / 연금 / 개인주식 합계 (모바일에서는 맨 앞에 전체주식 카드가 함께 나온다) */}
         {typeGroups.length > 0 && (
           <div className="stock-summary-grid" style={{ marginTop: 10 }}>
-            {typeGroups.map((g) => (
-              <div key={g.label} style={{ background: 'var(--bg)', borderRadius: 10, padding: '12px 16px', border: '1px solid var(--border)' }}>
-                <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 4 }}>{g.label} <span style={{ color: 'var(--text-muted)' }}>({g.count}종목)</span></div>
-                <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>매입 <strong style={{ color: 'var(--text-primary)' }}>{fmt(Math.round(g.purchase))}원</strong></div>
-                <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--text-primary)', margin: '2px 0' }}>평가 {fmt(Math.round(g.current))}원</div>
-                <div style={{ fontSize: 13, fontWeight: 700, color: profitColor(g.profit) }}>
-                  {g.profit >= 0 ? '+' : ''}{fmt(Math.round(g.profit))}원 ({fmtRate(g.rate)})
-                </div>
-              </div>
-            ))}
+            <div className="stock-total-mobile-card">{renderTypeCard(allGroup)}</div>
+            {typeGroups.map((g) => renderTypeCard(g))}
           </div>
         )}
 
