@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import dayjs from 'dayjs'
 import { getMonthlySummary, getSavings } from '../api/client'
+import { EMERGENCY } from '../utils/savingsUtils'
 
 const fmt = (n) => {
   if (!n) return '0'
@@ -17,11 +18,13 @@ export default function MonthlyOverview({ year, currentMonth }) {
     Promise.all([getMonthlySummary(year), getSavings()]).then(([summaryRes, savingsRes]) => {
       // 월별 적금 합산
       const savingsByMonth = {}
+      const emergencyByMonth = {}
       savingsRes.data.forEach((group) => {
+        const target = group.name === EMERGENCY ? emergencyByMonth : savingsByMonth
         group.records.forEach((r) => {
           const m = parseInt(r.date.split('-')[1], 10)
           const y = parseInt(r.date.split('-')[0], 10)
-          if (y === year) savingsByMonth[m] = (savingsByMonth[m] || 0) + Number(r.amount)
+          if (y === year) target[m] = (target[m] || 0) + Number(r.amount)
         })
       })
 
@@ -31,6 +34,7 @@ export default function MonthlyOverview({ year, currentMonth }) {
           income: item.income,
           expense: item.expense,
           savings: savingsByMonth[item.month] || 0,
+          emergency: emergencyByMonth[item.month] || 0,
         }))
       )
     })
@@ -39,6 +43,7 @@ export default function MonthlyOverview({ year, currentMonth }) {
   const totalIncome = rows.reduce((s, r) => s + (r.income || 0), 0)
   const totalExpense = rows.reduce((s, r) => s + (r.expense || 0), 0)
   const totalSavings = rows.reduce((s, r) => s + (r.savings || 0), 0)
+  const totalEmergency = rows.reduce((s, r) => s + (r.emergency || 0), 0)
   const fmtWon = (n) => `${Number(n).toLocaleString('ko-KR')}원`
 
   return (
@@ -67,12 +72,20 @@ export default function MonthlyOverview({ year, currentMonth }) {
               </span>
             )}
           </span>
+          {totalEmergency !== 0 && (
+            <>
+              <span style={{ color: 'var(--text-muted)' }}>·</span>
+              <span>
+                비상금 <span style={{ fontWeight: 700, color: '#d97706' }}>{fmtWon(totalEmergency)}</span>
+              </span>
+            </>
+          )}
         </div>
       </div>
       <div className="monthly-grid">
         {rows.map((r) => {
           const isCurrentMonth = r.month === currentMonth && year === today.year()
-          const hasData = r.income > 0 || r.expense > 0 || r.savings > 0
+          const hasData = r.income > 0 || r.expense > 0 || r.savings > 0 || r.emergency !== 0
           return (
             <div
               key={r.month}
@@ -107,6 +120,12 @@ export default function MonthlyOverview({ year, currentMonth }) {
                     )}
                   </span>
                 </div>
+                {r.emergency !== 0 && (
+                  <div className="monthly-cell-row">
+                    <span>비상금</span>
+                    <span style={{ color: '#d97706' }}>{fmt(r.emergency)}</span>
+                  </div>
+                )}
               </div>
             </div>
           )

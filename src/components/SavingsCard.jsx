@@ -1,10 +1,10 @@
 import { useState, useEffect } from 'react'
 import dayjs from 'dayjs'
 import { getSavings, addSavings, deleteSavings } from '../api/client'
+import { EMERGENCY } from '../utils/savingsUtils'
 
 const GOAL_TARGET = 5_000_000
 const THIS_YEAR = dayjs().year()
-const EMERGENCY = '비상금'
 const EMERGENCY_MONTHLY = 300_000
 
 export default function SavingsCard() {
