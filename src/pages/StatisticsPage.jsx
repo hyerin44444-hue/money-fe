@@ -22,6 +22,7 @@ export default function StatisticsPage() {
   const [loadingMonthly, setLoadingMonthly] = useState(false)
   const [selectedCat, setSelectedCat] = useState(null)
   const [allCategories, setAllCategories] = useState([])
+  const [detail, setDetail] = useState(null) // { title, items }
 
   const { transactions } = useTransactions(year, month)
 
@@ -65,6 +66,7 @@ export default function StatisticsPage() {
 
     const calcRow = (catName, matchNames) => ({
       cat: catName,
+      names: matchNames,
       months: monthlyData.map(({ label, transactions: txs }) => ({
         label,
         amount: txs.filter((t) => t.type === 'expense' && matchNames.has(t.category))
@@ -110,6 +112,17 @@ export default function StatisticsPage() {
 
     return result
   })()
+
+  // 칸을 누르면 해당 카테고리·월의 지출 내역을 팝업으로 보여준다 (monthIndex가 null이면 6개월 전체)
+  const openDetail = (row, monthIndex) => {
+    const sources = monthIndex == null ? monthlyData : [monthlyData[monthIndex]]
+    const items = sources
+      .flatMap(({ transactions: txs }) => txs)
+      .filter((t) => t.type === 'expense' && row.names.has(t.category))
+      .sort((a, b) => b.date.localeCompare(a.date))
+    const periodLabel = monthIndex == null ? '최근 6개월' : monthlyData[monthIndex].label
+    setDetail({ title: `${row.cat} · ${periodLabel}`, items })
+  }
 
   // 파이차트 데이터
   const pieData = Object.entries(
@@ -301,7 +314,9 @@ export default function StatisticsPage() {
                 </tr>
               </thead>
               <tbody>
-                {categoryMonthly.map(({ cat, months, total, isParent, isChild }, ri) => (
+                {categoryMonthly.map((row, ri) => {
+                  const { cat, months, total, isParent, isChild } = row
+                  return (
                   <tr key={cat} style={{
                     background: isParent ? 'var(--bg)' : isChild ? 'transparent' : ri % 2 === 0 ? 'transparent' : 'var(--bg)',
                     borderTop: isParent ? '1px solid var(--border)' : undefined,
@@ -322,16 +337,23 @@ export default function StatisticsPage() {
                         ? `rgba(79, 134, 247, ${0.08 + intensity * 0.3})`
                         : 'transparent'
                       return (
-                        <td key={label} style={{ padding: '8px 10px', textAlign: 'right', background: bg, color: amount > 0 ? 'var(--text-primary)' : 'var(--text-muted)', whiteSpace: 'nowrap', fontSize: isChild ? 11 : 12 }}>
+                        <td key={label}
+                          onClick={() => amount > 0 && openDetail(row, mi)}
+                          title={amount > 0 ? '클릭하면 상세 내역' : undefined}
+                          style={{ padding: '8px 10px', textAlign: 'right', background: bg, color: amount > 0 ? 'var(--text-primary)' : 'var(--text-muted)', whiteSpace: 'nowrap', fontSize: isChild ? 11 : 12, cursor: amount > 0 ? 'pointer' : 'default' }}>
                           {amount > 0 ? fmt(Math.round(amount)) : '-'}
                         </td>
                       )
                     })}
-                    <td style={{ padding: '8px 10px', textAlign: 'right', fontWeight: isParent ? 700 : 500, color: 'var(--red)', whiteSpace: 'nowrap', fontSize: isChild ? 11 : 12 }}>
+                    <td
+                      onClick={() => total > 0 && openDetail(row, null)}
+                      title={total > 0 ? '클릭하면 6개월 전체 내역' : undefined}
+                      style={{ padding: '8px 10px', textAlign: 'right', fontWeight: isParent ? 700 : 500, color: 'var(--red)', whiteSpace: 'nowrap', fontSize: isChild ? 11 : 12, cursor: total > 0 ? 'pointer' : 'default' }}>
                       {fmt(Math.round(total))}
                     </td>
                   </tr>
-                ))}
+                  )
+                })}
                 {/* 합계 행 */}
                 <tr style={{ borderTop: '2px solid var(--border)', background: 'var(--bg)' }}>
                   <td style={{ padding: '8px 12px', fontWeight: 700, color: 'var(--text-secondary)' }}>합계</td>
@@ -352,6 +374,34 @@ export default function StatisticsPage() {
           </div>
         )}
       </div>
+
+      {/* 지출 상세 팝업 */}
+      {detail && (
+        <div className="modal-overlay" onClick={() => setDetail(null)}>
+          <div className="modal" style={{ maxWidth: 460, maxHeight: '80vh', display: 'flex', flexDirection: 'column' }} onClick={(e) => e.stopPropagation()}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+              <h2 style={{ margin: 0 }}>{detail.title}</h2>
+              <button onClick={() => setDetail(null)} style={{ background: 'none', border: 'none', fontSize: 20, cursor: 'pointer', color: 'var(--text-muted)' }}>&times;</button>
+            </div>
+            <p style={{ margin: '0 0 12px', fontSize: 12, color: 'var(--text-muted)' }}>
+              {detail.items.length}건 · 합계 <strong style={{ color: 'var(--red)' }}>-{fmt(Math.round(detail.items.reduce((s, t) => s + Number(t.amount), 0)))}원</strong>
+            </p>
+            <div style={{ overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 6 }}>
+              {detail.items.length === 0 && <p className="empty-small">내역이 없습니다.</p>}
+              {detail.items.map((t) => (
+                <div key={t.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 10px', border: '1px solid var(--border)', borderRadius: 8, background: '#fff' }}>
+                  <span style={{ fontSize: 12, color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>{dayjs(t.date).format('MM.DD')}</span>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)', wordBreak: 'break-all' }}>{t.note || '(메모 없음)'}</div>
+                    <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{t.category}</div>
+                  </div>
+                  <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--red)', whiteSpace: 'nowrap' }}>-{fmt(Math.round(t.amount))}원</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
