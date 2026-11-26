@@ -4,9 +4,14 @@ import { getSavings, addSavings, deleteSavings } from '../api/client'
 
 const GOAL_TARGET = 5_000_000
 const THIS_YEAR = dayjs().year()
+const EMERGENCY = '비상금'
+const EMERGENCY_MONTHLY = 300_000
 
 export default function SavingsCard() {
-  const [savings, setSavings] = useState([])
+  const [allSavings, setAllSavings] = useState([])
+  const [showEmForm, setShowEmForm] = useState(false)
+  const [emForm, setEmForm] = useState({ amount: String(EMERGENCY_MONTHLY), date: dayjs().format('YYYY-MM-DD') })
+  const [submittingEm, setSubmittingEm] = useState(false)
   const [showForm, setShowForm] = useState(false)
   const [form, setForm] = useState({ name: '', amount: '', date: dayjs().format('YYYY-MM-DD'), is_stock: false })
   const [submitting, setSubmitting] = useState(false)
@@ -14,8 +19,14 @@ export default function SavingsCard() {
 
   const fetchSavings = async () => {
     const res = await getSavings()
-    setSavings(res.data)
+    setAllSavings(res.data)
   }
+
+  // 비상금은 적금 현황/월 목표 집계에서 빼고 따로 모아 보여준다
+  const savings = allSavings.filter((g) => g.name !== EMERGENCY)
+  const emergency = allSavings.find((g) => g.name === EMERGENCY)
+  const emRecords = (emergency?.records || []).slice().sort((a, b) => b.date.localeCompare(a.date))
+  const emTotal = emergency?.total || 0
 
   useEffect(() => { fetchSavings() }, [])
 
@@ -29,6 +40,18 @@ export default function SavingsCard() {
       setShowForm(false)
       await fetchSavings()
     } finally { setSubmitting(false) }
+  }
+
+  const handleEmSubmit = async (e) => {
+    e.preventDefault()
+    if (!emForm.amount) return
+    setSubmittingEm(true)
+    try {
+      await addSavings({ name: EMERGENCY, amount: parseFloat(emForm.amount), date: emForm.date, is_stock: false })
+      setEmForm({ amount: String(EMERGENCY_MONTHLY), date: dayjs().format('YYYY-MM-DD') })
+      setShowEmForm(false)
+      await fetchSavings()
+    } finally { setSubmittingEm(false) }
   }
 
   const handleDelete = async (id, name) => {
@@ -68,6 +91,51 @@ export default function SavingsCard() {
 
   return (
     <div className="savings-card">
+      {/* 비상금: 적금과 따로 모아서 보여준다 */}
+      <div style={{ marginBottom: 20, padding: 14, background: '#fffbeb', borderRadius: 12, border: '1px solid #fde68a' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <div>
+            <span className="savings-title">🚨 비상금</span>
+            <span className="savings-grand-total">{fmt(emTotal)}</span>
+          </div>
+          <button className="btn primary" onClick={() => setShowEmForm((p) => !p)}>
+            {showEmForm ? '닫기' : '+ 비상금 입금'}
+          </button>
+        </div>
+        <p style={{ margin: '4px 0 0', fontSize: 12, color: 'var(--text-muted)' }}>
+          나중에 쓰려고 따로 모아두는 돈 (적금 현황·월 목표에는 포함되지 않아요)
+        </p>
+
+        {showEmForm && (
+          <form className="savings-form" onSubmit={handleEmSubmit} style={{ marginTop: 10 }}>
+            <input type="number" placeholder="금액" value={emForm.amount}
+              onChange={(e) => setEmForm((p) => ({ ...p, amount: e.target.value }))} />
+            <input type="date" value={emForm.date}
+              onChange={(e) => setEmForm((p) => ({ ...p, date: e.target.value }))} />
+            <button type="submit" className="btn primary" disabled={submittingEm}>
+              {submittingEm ? '저장 중...' : '저장'}
+            </button>
+          </form>
+        )}
+
+        {emRecords.length === 0 ? (
+          <p className="savings-empty" style={{ marginTop: 10 }}>아직 비상금 입금 내역이 없습니다.</p>
+        ) : (
+          <div style={{ marginTop: 10, display: 'flex', flexDirection: 'column', gap: 6 }}>
+            {emRecords.map((r) => (
+              <div key={r.id} className="savings-record">
+                <span className="sr-date">{dayjs(r.date).format('YYYY.MM.DD')}</span>
+                <span style={{ flex: 1 }} />
+                <span className="sr-amount">{r.amount >= 0 ? '+' : ''}{fmt(r.amount)}</span>
+                {String(r.id).startsWith('tx-')
+                  ? <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>내역에서 사용</span>
+                  : <button className="btn-icon danger" onClick={() => handleDelete(r.id, `${dayjs(r.date).format('YYYY.MM.DD')} 비상금`)}>🗑️</button>}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
       <div className="savings-header">
         <div>
           <span className="savings-title">💰 적금 현황</span>

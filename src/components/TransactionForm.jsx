@@ -9,6 +9,7 @@ const EMPTY = {
   amount: '',
   note: '',
   is_irregular: false,
+  from_emergency: false,
 }
 
 const TYPE_OPTIONS = [
@@ -108,6 +109,18 @@ export default function TransactionForm({ categories, onSubmit, onClose, initial
               />
               <span style={{ fontSize: 13, color: 'var(--text-primary)', fontWeight: 500 }}>비정기 지출</span>
               <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>(고정비 외 일회성 지출)</span>
+            </label>
+          )}
+          {form.type === 'expense' && (
+            <label style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '4px 0', cursor: 'pointer', userSelect: 'none' }}>
+              <input
+                type="checkbox"
+                checked={!!form.from_emergency}
+                onChange={(e) => setForm((p) => ({ ...p, from_emergency: e.target.checked }))}
+                style={{ width: 16, height: 16, accentColor: '#d97706', cursor: 'pointer' }}
+              />
+              <span style={{ fontSize: 13, color: 'var(--text-primary)', fontWeight: 500 }}>비상금에서 사용</span>
+              <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>(비상금 잔액에서 자동 차감)</span>
             </label>
           )}
           <div className="form-actions">

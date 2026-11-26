@@ -1,7 +1,7 @@
 import dayjs from 'dayjs'
 
 export default function TransactionRow({ transaction, onEdit, onDelete, isFixed = false, categories = [] }) {
-  const { id, date, type, category, amount, note, is_irregular } = transaction
+  const { id, date, type, category, amount, note, is_irregular, from_emergency } = transaction
   const isIncome = type === 'income'
 
   const parentCat = categories.find((c) => c.name === category)?.parent
@@ -23,6 +23,11 @@ export default function TransactionRow({ transaction, onEdit, onDelete, isFixed 
         {is_irregular && (
           <span style={{ marginLeft: 5, fontSize: 11, padding: '2px 6px', borderRadius: 99, background: '#fff7ed', color: '#ea580c', fontWeight: 600 }}>
             비정기
+          </span>
+        )}
+        {from_emergency && (
+          <span style={{ marginLeft: 5, fontSize: 11, padding: '2px 6px', borderRadius: 99, background: '#fffbeb', color: '#d97706', fontWeight: 600 }}>
+            비상금
           </span>
         )}
       </td>
