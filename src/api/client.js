@@ -74,7 +74,7 @@ export const updateSihyeonGold = (id, data) => api.put(`/sihyeon/gold/${id}`, da
 export const deleteSihyeonGold = (id) => api.delete(`/sihyeon/gold/${id}`)
 
 // 월결산
-export const getSettlement = (year, month) => api.get('/settlements', { params: { year, month } })
+export const getAllSettlements = () => api.get('/settlements/all')
 export const saveSettlement = (data) => api.put('/settlements', data)
 
 // 고정비

@@ -1,58 +1,164 @@
-import { useState, useEffect } from 'react'
-import { getSettlement, saveSettlement } from '../api/client'
-import { parseSettlement } from '../utils/settlementParser'
+import { useState, useEffect, useRef } from 'react'
+import dayjs from 'dayjs'
+import { getAllSettlements, saveSettlement } from '../api/client'
+import { parseSettlement, parseKoreanAmount } from '../utils/settlementParser'
 
-const PLACEHOLDER = `수입
-월급 4000만원
-상여 300만원
+// ── 데이터 구조 ─────────────────────────────────────────────
+// text 컬럼에 JSON으로 저장:
+// { version: 2, sections: [
+//     { kind: 'income',  title: '수입', groups: [ { id, name: '급여', items: [ { id, name: '월급', amount: 40000000 } ] } ] },
+//     { kind: 'expense', title: '지출', groups: [...] } ] }
+// 예전 자유 형식 텍스트로 저장된 달은 읽을 때 자동으로 변환한다.
 
-지출
-통신 20만원
-식비 10만원`
+const newId = () => Math.random().toString(36).slice(2, 10)
 
-const KIND_STYLE = {
-  income: { color: '#1d4ed8', bg: '#eff6ff', border: '#bfdbfe', sign: '+' },
-  expense: { color: '#dc2626', bg: '#fef2f2', border: '#fecaca', sign: '-' },
-  other: { color: 'var(--text-primary)', bg: 'var(--bg)', border: 'var(--border)', sign: '' },
+const emptyDoc = () => ({
+  version: 2,
+  sections: [
+    { kind: 'income', title: '수입', groups: [] },
+    { kind: 'expense', title: '지출', groups: [] },
+  ],
+})
+
+function loadDoc(text) {
+  if (!text) return emptyDoc()
+  try {
+    const obj = JSON.parse(text)
+    if (obj && Array.isArray(obj.sections)) {
+      const doc = emptyDoc()
+      obj.sections.forEach((s) => {
+        const target = doc.sections.find((d) => d.kind === s.kind)
+        if (target) target.groups = (s.groups || []).map((g) => ({ ...g, id: g.id || newId(), items: (g.items || []).map((it) => ({ ...it, id: it.id || newId() })) }))
+      })
+      return doc
+    }
+  } catch { /* 예전 텍스트 형식 */ }
+  // 예전 자유 형식 → 각 섹션 항목을 "기타"(또는 섹션 제목) 대메뉴 아래로
+  const doc = emptyDoc()
+  parseSettlement(text).sections.forEach((s) => {
+    const target = doc.sections.find((d) => d.kind === s.kind)
+    if (!target || s.items.length === 0) return
+    const name = /^(수입|지출)$/.test(s.title) ? '기타' : s.title
+    target.groups.push({ id: newId(), name, items: s.items.map((it) => ({ id: newId(), name: it.name, amount: it.amount })) })
+  })
+  return doc
 }
 
+const groupTotal = (g) => g.items.reduce((t, it) => t + (Number(it.amount) || 0), 0)
+const sectionTotal = (s) => s.groups.reduce((t, g) => t + groupTotal(g), 0)
+const docTotals = (doc) => {
+  const income = sectionTotal(doc.sections.find((s) => s.kind === 'income'))
+  const expense = sectionTotal(doc.sections.find((s) => s.kind === 'expense'))
+  return { income, expense, balance: income - expense }
+}
+const docHasData = (doc) => doc.sections.some((s) => s.groups.length > 0)
+// 저장할 때는 이름·금액이 모두 빈 줄은 뺀다
+const cleanDoc = (doc) => ({
+  version: 2,
+  sections: doc.sections.map((s) => ({
+    kind: s.kind, title: s.title,
+    groups: s.groups
+      .map((g) => ({ ...g, name: g.name.trim(), items: g.items.filter((it) => it.name.trim() || Number(it.amount)).map((it) => ({ ...it, name: it.name.trim() })) }))
+      .filter((g) => g.name || g.items.length > 0),
+  })),
+})
+
+// ── 표시 ───────────────────────────────────────────────────
+const KIND = {
+  income: { color: '#1d4ed8', bg: '#eff6ff', border: '#bfdbfe', sign: '+' },
+  expense: { color: '#dc2626', bg: '#fef2f2', border: '#fecaca', sign: '-' },
+}
 const won = (n) => `${Number(n).toLocaleString('ko-KR')}원`
-// 만원 단위 보조 표기 (4000만, 1.2억)
 const short = (n) => {
+  if (!n) return '0'
   const a = Math.abs(n)
-  if (a >= 1e8) return `${(n / 1e8).toFixed(a % 1e8 === 0 ? 0 : 1)}억`
+  if (a >= 1e8) return `${(n / 1e8).toFixed(1)}억`
   if (a >= 1e4) return `${Math.round(n / 1e4).toLocaleString()}만`
   return n.toLocaleString()
 }
+const ymKey = (y, m) => `${y}-${m}`
 
-export default function MonthlySettlement({ year, month }) {
-  const [text, setText] = useState('')
-  const [draft, setDraft] = useState('')
-  const [editing, setEditing] = useState(false)
+const plusBtn = (color) => ({
+  width: 24, height: 24, borderRadius: 99, border: `1.5px solid ${color}`, background: '#fff', color,
+  fontSize: 16, lineHeight: '20px', fontWeight: 700, cursor: 'pointer', padding: 0, flexShrink: 0,
+})
+const xBtn = {
+  width: 22, height: 22, borderRadius: 99, border: 'none', background: 'transparent', color: 'var(--text-muted)',
+  fontSize: 15, cursor: 'pointer', padding: 0, flexShrink: 0,
+}
+const inputStyle = {
+  border: '1px solid var(--border)', borderRadius: 6, padding: '5px 8px', fontSize: 13, background: '#fff', minWidth: 0,
+}
+
+// 금액 입력: 4000만, 1억 2000만, 15,000 모두 받고, 포커스가 빠지면 숫자로 정리해서 보여준다
+function AmountInput({ value, onChange, color }) {
+  const fmtVal = (v) => (v ? Number(v).toLocaleString('ko-KR') : '')
+  const [s, setS] = useState(fmtVal(value))
+  const focused = useRef(false)
+  useEffect(() => { if (!focused.current) setS(fmtVal(value)) }, [value])
+  return (
+    <input
+      inputMode="numeric"
+      placeholder="금액"
+      value={s}
+      onFocus={() => { focused.current = true }}
+      onChange={(e) => { setS(e.target.value); onChange(parseKoreanAmount(e.target.value)) }}
+      onBlur={() => { focused.current = false; setS(fmtVal(value)) }}
+      style={{ ...inputStyle, width: 110, textAlign: 'right', fontWeight: 600, color }}
+    />
+  )
+}
+
+export default function MonthlySettlement({ year: initYear, month: initMonth }) {
+  const today = dayjs()
+  const [sel, setSel] = useState({ year: initYear, month: initMonth })
+  // 월 그리드의 마지막 달 (기본: 이번 달). ◀ ▶로 1년씩 이동
+  const [gridEnd, setGridEnd] = useState(dayjs(`${today.year()}-${today.month() + 1}-01`))
+  const [all, setAll] = useState({}) // 'y-m' → text
+  const [doc, setDoc] = useState(emptyDoc())
+  const [savedJson, setSavedJson] = useState(JSON.stringify(cleanDoc(emptyDoc())))
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState(null)
-  const [updatedAt, setUpdatedAt] = useState('')
+  const [focusId, setFocusId] = useState(null)
 
   useEffect(() => {
-    setLoading(true); setError(null); setEditing(false)
-    getSettlement(year, month)
+    getAllSettlements()
       .then((res) => {
-        setText(res.data.text || '')
-        setUpdatedAt(res.data.updated_at || '')
-        if (!res.data.text) { setDraft(''); setEditing(true) }
+        const map = {}
+        res.data.forEach((r) => { map[ymKey(r.year, r.month)] = r.text })
+        setAll(map)
       })
       .catch(() => setError('월결산을 불러오지 못했습니다.'))
       .finally(() => setLoading(false))
-  }, [year, month])
+  }, [])
+
+  // 선택한 달이 바뀌면 그 달 내용을 편집기에 올린다
+  useEffect(() => {
+    if (loading) return
+    const d = loadDoc(all[ymKey(sel.year, sel.month)])
+    setDoc(d)
+    setSavedJson(JSON.stringify(cleanDoc(d)))
+  }, [sel.year, sel.month, loading]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const dirty = JSON.stringify(cleanDoc(doc)) !== savedJson
+
+  const selectMonth = (y, m) => {
+    if (y === sel.year && m === sel.month) return
+    if (dirty && !confirm('저장하지 않은 내용이 있습니다. 다른 달로 이동할까요?')) return
+    setSel({ year: y, month: m })
+  }
 
   const handleSave = async () => {
     setSaving(true); setError(null)
     try {
-      const res = await saveSettlement({ year, month, text: draft })
-      setText(res.data.text)
-      setUpdatedAt(res.data.updated_at || '')
-      setEditing(false)
+      const clean = cleanDoc(doc)
+      const text = docHasData(clean) ? JSON.stringify(clean) : ''
+      await saveSettlement({ year: sel.year, month: sel.month, text })
+      setAll((p) => ({ ...p, [ymKey(sel.year, sel.month)]: text }))
+      const reloaded = loadDoc(text)
+      setDoc(reloaded)
+      setSavedJson(JSON.stringify(cleanDoc(reloaded)))
     } catch {
       setError('저장하지 못했습니다. 잠시 후 다시 시도해 주세요.')
     } finally {
@@ -60,9 +166,22 @@ export default function MonthlySettlement({ year, month }) {
     }
   }
 
-  const startEdit = () => { setDraft(text); setEditing(true) }
-  const parsed = parseSettlement(editing ? draft : text)
-  const hasItems = parsed.sections.some((s) => s.items.length > 0)
+  // ── 편집 함수 ──
+  const update = (fn) => setDoc((prev) => { const next = structuredClone(prev); fn(next); return next })
+  const sec = (d, kind) => d.sections.find((s) => s.kind === kind)
+  const grp = (d, kind, gid) => sec(d, kind).groups.find((g) => g.id === gid)
+
+  const addGroup = (kind) => { const id = newId(); update((d) => sec(d, kind).groups.push({ id, name: '', items: [] })); setFocusId(id) }
+  const addItem = (kind, gid) => { const id = newId(); update((d) => grp(d, kind, gid).items.push({ id, name: '', amount: 0 })); setFocusId(id) }
+  const removeGroup = (kind, g) => {
+    if (g.items.length > 0 && !confirm(`"${g.name || '이름 없음'}"과 소메뉴 ${g.items.length}개를 지울까요?`)) return
+    update((d) => { const s = sec(d, kind); s.groups = s.groups.filter((x) => x.id !== g.id) })
+  }
+  const removeItem = (kind, gid, iid) => update((d) => { const g = grp(d, kind, gid); g.items = g.items.filter((x) => x.id !== iid) })
+
+  // ── 월 그리드 ──
+  const months = Array.from({ length: 12 }, (_, i) => gridEnd.subtract(11 - i, 'month')).map((d) => ({ year: d.year(), month: d.month() + 1 }))
+  const totals = docTotals(doc)
 
   if (loading) return <div className="loading-msg">불러오는 중...</div>
 
@@ -70,101 +189,142 @@ export default function MonthlySettlement({ year, month }) {
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       {error && <div className="error-msg">{error}</div>}
 
-      {/* 요약 */}
-      {hasItems && (
-        <div className="card card-section" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8, textAlign: 'center' }}>
-          {[
-            ['수입', parsed.income, '#1d4ed8'],
-            ['지출', parsed.expense, '#dc2626'],
-            ['잔액', parsed.balance, parsed.balance >= 0 ? '#16a34a' : '#dc2626'],
-          ].map(([label, value, color]) => (
+      {/* 월 선택 (대시보드 월별 현황과 같은 모양) */}
+      <div className="card card-section">
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
+          <h2 style={{ margin: 0, fontSize: 16, color: 'var(--text-primary)' }}>
+            월결산
+            <span style={{ marginLeft: 6, fontSize: 12, fontWeight: 500, color: 'var(--text-muted)' }}>
+              {String(months[0].year).slice(2)}.{String(months[0].month).padStart(2, '0')} ~ {String(months[11].year).slice(2)}.{String(months[11].month).padStart(2, '0')}
+            </span>
+          </h2>
+          <div style={{ display: 'flex', gap: 4 }}>
+            <button className="btn secondary" style={{ padding: '2px 10px' }} onClick={() => setGridEnd((d) => d.subtract(12, 'month'))}>◀</button>
+            <button className="btn secondary" style={{ padding: '2px 10px' }} onClick={() => setGridEnd((d) => d.add(12, 'month'))}>▶</button>
+          </div>
+        </div>
+        <div className="monthly-grid">
+          {months.map(({ year: y, month: m }, i) => {
+            const isSel = y === sel.year && m === sel.month
+            const text = isSel ? null : all[ymKey(y, m)]
+            const d = isSel ? doc : loadDoc(text)
+            const t = docTotals(d)
+            const has = docHasData(d)
+            return (
+              <div key={ymKey(y, m)}
+                className={`monthly-cell${isSel ? ' monthly-cell-current' : ''}`}
+                onClick={() => selectMonth(y, m)}
+                style={{ cursor: 'pointer', background: isSel ? '#fff5f2' : has ? '#fff' : '#fafafa' }}>
+                <p className="monthly-cell-month">
+                  {(i === 0 || m === 1) && <span style={{ fontSize: 10, fontWeight: 500, marginRight: 3 }}>{String(y).slice(2)}년</span>}
+                  {m}월
+                </p>
+                {has ? (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                    <div className="monthly-cell-row"><span>수입</span><span style={{ color: '#1d4ed8' }}>{short(t.income)}</span></div>
+                    <div className="monthly-cell-row"><span>지출</span><span style={{ color: '#dc2626' }}>{short(t.expense)}</span></div>
+                    <div className="monthly-cell-row"><span>잔액</span><span style={{ color: t.balance >= 0 ? '#16a34a' : '#dc2626' }}>{short(t.balance)}</span></div>
+                  </div>
+                ) : (
+                  <p style={{ margin: 0, fontSize: 11, color: 'var(--text-muted)' }}>미작성</p>
+                )}
+              </div>
+            )
+          })}
+        </div>
+      </div>
+
+      {/* 선택한 달 결산 */}
+      <div className="card card-section">
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 14, flexWrap: 'wrap' }}>
+          <h2 style={{ margin: 0, fontSize: 16, color: 'var(--text-primary)' }}>{sel.year}년 {sel.month}월 결산</h2>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            {dirty && <span style={{ fontSize: 12, color: '#ea580c' }}>저장 안 됨</span>}
+            <button className="btn primary" onClick={handleSave} disabled={saving || !dirty}>{saving ? '저장 중...' : '저장'}</button>
+          </div>
+        </div>
+
+        {/* 요약 */}
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8, textAlign: 'center', padding: '10px 0 14px', marginBottom: 14, borderBottom: '1px solid var(--border)' }}>
+          {[['수입', totals.income, '#1d4ed8'], ['지출', totals.expense, '#dc2626'], ['잔액', totals.balance, totals.balance >= 0 ? '#16a34a' : '#dc2626']].map(([label, v, color]) => (
             <div key={label}>
-              <p style={{ margin: '0 0 4px', fontSize: 12, color: 'var(--text-muted)' }}>{label}</p>
-              <p style={{ margin: 0, fontSize: 18, fontWeight: 800, color }}>{short(value)}</p>
-              <p style={{ margin: '2px 0 0', fontSize: 11, color: 'var(--text-muted)' }}>{won(value)}</p>
+              <p style={{ margin: '0 0 2px', fontSize: 12, color: 'var(--text-muted)' }}>{label}</p>
+              <p style={{ margin: 0, fontSize: 17, fontWeight: 800, color }}>{won(v)}</p>
             </div>
           ))}
         </div>
-      )}
 
-      {/* 작성 */}
-      {editing && (
-        <div className="card card-section">
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-            <h2 style={{ margin: 0, fontSize: 16, color: 'var(--text-primary)' }}>{year}년 {month}월 결산 작성</h2>
-          </div>
-          <p style={{ margin: '0 0 8px', fontSize: 12, color: 'var(--text-muted)' }}>
-            "수입", "지출" 같은 제목 줄 아래에 <strong>항목 금액</strong>을 한 줄씩 적으세요. (4000만원, 1억 2000만, 15,000원 모두 가능)
-          </p>
-          <textarea
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            placeholder={PLACEHOLDER}
-            rows={14}
-            style={{ width: '100%', boxSizing: 'border-box', padding: 12, fontSize: 14, lineHeight: 1.6, border: '1px solid var(--border)', borderRadius: 8, fontFamily: 'inherit', resize: 'vertical' }}
-          />
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 10 }}>
-            {text && <button className="btn secondary" onClick={() => setEditing(false)} disabled={saving}>취소</button>}
-            <button className="btn primary" onClick={handleSave} disabled={saving}>{saving ? '저장 중...' : '저장'}</button>
-          </div>
-        </div>
-      )}
-
-      {/* 결산 화면 (작성 중에는 미리보기) */}
-      {hasItems && (
-        <div className="card card-section">
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
-            <h2 style={{ margin: 0, fontSize: 16, color: 'var(--text-primary)' }}>
-              {year}년 {month}월 결산{editing && <span style={{ marginLeft: 6, fontSize: 12, fontWeight: 500, color: 'var(--text-muted)' }}>미리보기</span>}
-            </h2>
-            {!editing && <button className="btn secondary" style={{ padding: '4px 12px', fontSize: 13 }} onClick={startEdit}>✏️ 수정</button>}
-          </div>
-
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 12 }}>
-            {parsed.sections.filter((s) => s.items.length > 0).map((s, i) => {
-              const st = KIND_STYLE[s.kind]
-              return (
-                <div key={i} style={{ background: st.bg, border: `1px solid ${st.border}`, borderRadius: 10, padding: 14 }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 10 }}>
-                    <span style={{ fontWeight: 700, fontSize: 15, color: st.color }}>{s.title}</span>
-                    <span style={{ fontWeight: 800, fontSize: 15, color: st.color }}>{st.sign}{won(s.total)}</span>
-                  </div>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                    {s.items.map((it, j) => {
-                      const pct = s.total > 0 ? (it.amount / s.total) * 100 : 0
-                      return (
-                        <div key={j}>
-                          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13 }}>
-                            <span style={{ color: 'var(--text-primary)' }}>{it.name}</span>
-                            <span style={{ fontWeight: 600 }}>
-                              {won(it.amount)}
-                              <span style={{ marginLeft: 6, fontSize: 11, color: 'var(--text-muted)', fontWeight: 400 }}>{pct.toFixed(0)}%</span>
-                            </span>
-                          </div>
-                          <div style={{ height: 4, background: 'rgba(0,0,0,0.06)', borderRadius: 4, overflow: 'hidden', marginTop: 3 }}>
-                            <div style={{ width: `${pct}%`, height: '100%', background: st.color, opacity: 0.6 }} />
-                          </div>
-                        </div>
-                      )
-                    })}
-                  </div>
-                  {s.notes.length > 0 && (
-                    <div style={{ marginTop: 10, paddingTop: 8, borderTop: `1px dashed ${st.border}`, fontSize: 12, color: 'var(--text-secondary)', whiteSpace: 'pre-wrap' }}>
-                      {s.notes.join('\n')}
-                    </div>
-                  )}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          {doc.sections.map((s) => {
+            const st = KIND[s.kind]
+            const sTotal = sectionTotal(s)
+            return (
+              <div key={s.kind} style={{ background: st.bg, border: `1px solid ${st.border}`, borderRadius: 10, padding: 12 }}>
+                {/* 수입 / 지출 + */}
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <span style={{ fontWeight: 800, fontSize: 15, color: st.color }}>{s.title}</span>
+                  <button style={plusBtn(st.color)} title="대메뉴 추가" onClick={() => addGroup(s.kind)}>+</button>
+                  <span style={{ flex: 1 }} />
+                  <span style={{ fontWeight: 800, fontSize: 15, color: st.color }}>{st.sign}{won(sTotal)}</span>
                 </div>
-              )
-            })}
-          </div>
+                {s.groups.length === 0 && (
+                  <p style={{ margin: '8px 0 0', fontSize: 12, color: 'var(--text-muted)' }}>+를 눌러 대메뉴(예: {s.kind === 'income' ? '급여' : '고정비'})를 추가하세요.</p>
+                )}
 
-          {!editing && updatedAt && (
-            <p style={{ margin: '12px 0 0', fontSize: 11, color: 'var(--text-muted)', textAlign: 'right' }}>
-              마지막 수정 {updatedAt.slice(0, 16).replace('T', ' ')}
-            </p>
-          )}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: s.groups.length ? 10 : 0 }}>
+                  {s.groups.map((g) => {
+                    const gTotal = groupTotal(g)
+                    const pct = sTotal > 0 ? (gTotal / sTotal) * 100 : 0
+                    return (
+                      <div key={g.id} style={{ background: '#fff', borderRadius: 8, border: `1px solid ${st.border}`, padding: '8px 10px' }}>
+                        {/* 대메뉴 + */}
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                          <input
+                            value={g.name}
+                            placeholder="대메뉴"
+                            autoFocus={focusId === g.id}
+                            onChange={(e) => update((d) => { grp(d, s.kind, g.id).name = e.target.value })}
+                            style={{ ...inputStyle, flex: 1, fontWeight: 700 }}
+                          />
+                          <button style={plusBtn(st.color)} title="소메뉴 추가" onClick={() => addItem(s.kind, g.id)}>+</button>
+                          <span style={{ minWidth: 90, textAlign: 'right', fontSize: 13, fontWeight: 700, color: st.color, whiteSpace: 'nowrap' }}>
+                            {won(gTotal)}
+                            <span style={{ marginLeft: 4, fontSize: 10, fontWeight: 500, color: 'var(--text-muted)' }}>{pct.toFixed(0)}%</span>
+                          </span>
+                          <button style={xBtn} title="대메뉴 삭제" onClick={() => removeGroup(s.kind, g)}>×</button>
+                        </div>
+
+                        {/* 소메뉴 (항목 + 금액) */}
+                        {g.items.length > 0 && (
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: 5, marginTop: 7, paddingLeft: 14, borderLeft: `2px solid ${st.border}`, marginLeft: 4 }}>
+                            {g.items.map((it) => (
+                              <div key={it.id} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                                <input
+                                  value={it.name}
+                                  placeholder="항목"
+                                  autoFocus={focusId === it.id}
+                                  onChange={(e) => update((d) => { grp(d, s.kind, g.id).items.find((x) => x.id === it.id).name = e.target.value })}
+                                  style={{ ...inputStyle, flex: 1 }}
+                                />
+                                <AmountInput
+                                  value={it.amount}
+                                  color={st.color}
+                                  onChange={(v) => update((d) => { grp(d, s.kind, g.id).items.find((x) => x.id === it.id).amount = v })}
+                                />
+                                <button style={xBtn} title="소메뉴 삭제" onClick={() => removeItem(s.kind, g.id, it.id)}>×</button>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )
+                  })}
+                </div>
+              </div>
+            )
+          })}
         </div>
-      )}
+      </div>
     </div>
   )
 }

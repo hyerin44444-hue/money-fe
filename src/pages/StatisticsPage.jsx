@@ -167,12 +167,12 @@ export default function StatisticsPage() {
         ))}
       </div>
 
-      {/* 월 네비게이션 */}
-      <div className="month-nav">
+      {/* 월 네비게이션 (월결산 탭은 자체 월 그리드로 선택) */}
+      {tab === 'stats' && <div className="month-nav">
         <button onClick={handlePrev}>◀</button>
         <span>{year}년 {month}월</span>
         <button onClick={handleNext}>▶</button>
-      </div>
+      </div>}
 
       {tab === 'settlement' ? <MonthlySettlement year={year} month={month} /> : (<>
       {/* 수입 / 지출 현황 차트 */}
