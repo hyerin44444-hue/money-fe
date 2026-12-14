@@ -21,6 +21,7 @@ const emptyDoc = () => ({
     { kind: 'expense', title: '지출', groups: [] },
     { kind: 'savings', title: '저축', groups: [] },
   ],
+  memo: '', // 결산 메모 (이번 달 지출이 컸던 이유 등)
 })
 
 // 아직 작성하지 않은 달의 기본 구성 (금액은 0, 직접 입력)
@@ -60,6 +61,7 @@ function loadDoc(text) {
         const target = doc.sections.find((d) => d.kind === s.kind)
         if (target) target.groups = (s.groups || []).map((g) => ({ ...g, id: g.id || newId(), items: (g.items || []).map((it) => ({ ...it, id: it.id || newId() })) }))
       })
+      doc.memo = obj.memo || ''
       return doc
     }
   } catch { /* 예전 텍스트 형식 */ }
@@ -93,6 +95,7 @@ const cleanDoc = (doc) => ({
       .map((g) => ({ ...g, name: g.name.trim(), items: g.items.filter((it) => it.name.trim() || Number(it.amount)).map((it) => ({ ...it, name: it.name.trim() })) }))
       .filter((g) => g.name || g.items.length > 0),
   })),
+  memo: (doc.memo || '').trim(),
 })
 
 // ── 표시 ───────────────────────────────────────────────────
@@ -190,7 +193,7 @@ export default function MonthlySettlement({ year: initYear, month: initMonth }) 
     setSaving(true); setError(null)
     try {
       const clean = cleanDoc(doc)
-      const text = docHasData(clean) ? JSON.stringify(clean) : ''
+      const text = docHasData(clean) || clean.memo ? JSON.stringify(clean) : ''
       await saveSettlement({ year: sel.year, month: sel.month, text })
       setAll((p) => ({ ...p, [ymKey(sel.year, sel.month)]: text }))
       const reloaded = loadDoc(text)
@@ -387,6 +390,24 @@ export default function MonthlySettlement({ year: initYear, month: initMonth }) 
               </div>
             )
           })}
+        </div>
+
+        {/* 메모 */}
+        <div style={{ marginTop: 14, background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 10, padding: 12 }}>
+          <p style={{ margin: '0 0 8px', fontWeight: 800, fontSize: 15, color: '#b45309' }}>📝 메모</p>
+          {editing ? (
+            <textarea
+              value={doc.memo}
+              onChange={(e) => { const v = e.target.value; update((d) => { d.memo = v }) }}
+              placeholder="예) 이번 달은 아버님 수술비 때문에 용돈 지출이 컸음"
+              rows={4}
+              style={{ ...inputStyle, width: '100%', boxSizing: 'border-box', fontSize: 14, lineHeight: 1.6, fontFamily: 'inherit', resize: 'vertical' }}
+            />
+          ) : doc.memo ? (
+            <p style={{ margin: 0, fontSize: 14, lineHeight: 1.6, color: 'var(--text-primary)', whiteSpace: 'pre-wrap', wordBreak: 'break-all' }}>{doc.memo}</p>
+          ) : (
+            <p style={{ margin: 0, fontSize: 12, color: 'var(--text-muted)' }}>메모 없음 · ✏️ 편집에서 적을 수 있어요</p>
+          )}
         </div>
       </div>
     </div>
