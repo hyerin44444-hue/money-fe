@@ -48,13 +48,6 @@ export const createStock = (data) => api.post('/stocks', data)
 export const updateStock = (id, data) => api.put(`/stocks/${id}`, data)
 export const deleteStock = (id) => api.delete(`/stocks/${id}`)
 
-// 메모
-export const getMemos = (year, month) => api.get('/memos', { params: { year, month } })
-export const createMemo = (data) => api.post('/memos', data)
-export const updateMemo = (id, data) => api.patch(`/memos/${id}`, data)
-export const deleteMemo = (id) => api.delete(`/memos/${id}`)
-
-
 // 금
 export const getGoldPrice = () => api.get('/gold/price')
 export const getGold = () => api.get('/gold')
