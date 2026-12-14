@@ -121,6 +121,7 @@ export default function MonthlySettlement({ year: initYear, month: initMonth }) 
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState(null)
   const [focusId, setFocusId] = useState(null)
+  const [editing, setEditing] = useState(false) // 편집 버튼을 눌렀을 때만 입력 가능
 
   useEffect(() => {
     getAllSettlements()
@@ -139,17 +140,20 @@ export default function MonthlySettlement({ year: initYear, month: initMonth }) 
     const d = loadDoc(all[ymKey(sel.year, sel.month)])
     setDoc(d)
     setSavedJson(JSON.stringify(cleanDoc(d)))
+    setEditing(false)
   }, [sel.year, sel.month, loading]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const dirty = JSON.stringify(cleanDoc(doc)) !== savedJson
 
   const selectMonth = (y, m) => {
     if (y === sel.year && m === sel.month) return
-    if (dirty && !confirm('저장하지 않은 내용이 있습니다. 다른 달로 이동할까요?')) return
+    if (editing && dirty && !confirm('저장하지 않은 내용이 있습니다. 다른 달로 이동할까요?')) return
     setSel({ year: y, month: m })
   }
 
+  // 확인: 바뀐 게 있으면 저장하고 보기 화면으로
   const handleSave = async () => {
+    if (!dirty) { setDoc(loadDoc(all[ymKey(sel.year, sel.month)])); setEditing(false); return }
     setSaving(true); setError(null)
     try {
       const clean = cleanDoc(doc)
@@ -159,6 +163,7 @@ export default function MonthlySettlement({ year: initYear, month: initMonth }) 
       const reloaded = loadDoc(text)
       setDoc(reloaded)
       setSavedJson(JSON.stringify(cleanDoc(reloaded)))
+      setEditing(false)
     } catch {
       setError('저장하지 못했습니다. 잠시 후 다시 시도해 주세요.')
     } finally {
@@ -176,6 +181,11 @@ export default function MonthlySettlement({ year: initYear, month: initMonth }) 
   const removeGroup = (kind, g) => {
     if (g.items.length > 0 && !confirm(`"${g.name || '이름 없음'}"과 소메뉴 ${g.items.length}개를 지울까요?`)) return
     update((d) => { const s = sec(d, kind); s.groups = s.groups.filter((x) => x.id !== g.id) })
+  }
+  const handleCancel = () => {
+    if (dirty && !confirm('수정한 내용을 버릴까요?')) return
+    setDoc(loadDoc(all[ymKey(sel.year, sel.month)]))
+    setEditing(false)
   }
   const removeItem = (kind, gid, iid) => update((d) => { const g = grp(d, kind, gid); g.items = g.items.filter((x) => x.id !== iid) })
 
@@ -239,8 +249,15 @@ export default function MonthlySettlement({ year: initYear, month: initMonth }) 
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 14, flexWrap: 'wrap' }}>
           <h2 style={{ margin: 0, fontSize: 16, color: 'var(--text-primary)' }}>{sel.year}년 {sel.month}월 결산</h2>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            {dirty && <span style={{ fontSize: 12, color: '#ea580c' }}>저장 안 됨</span>}
-            <button className="btn primary" onClick={handleSave} disabled={saving || !dirty}>{saving ? '저장 중...' : '저장'}</button>
+            {editing ? (
+              <>
+                {dirty && <span style={{ fontSize: 12, color: '#ea580c' }}>저장 안 됨</span>}
+                <button className="btn secondary" onClick={handleCancel} disabled={saving}>취소</button>
+                <button className="btn primary" onClick={handleSave} disabled={saving}>{saving ? '저장 중...' : '확인'}</button>
+              </>
+            ) : (
+              <button className="btn secondary" onClick={() => setEditing(true)}>✏️ 편집</button>
+            )}
           </div>
         </div>
 
@@ -263,12 +280,14 @@ export default function MonthlySettlement({ year: initYear, month: initMonth }) 
                 {/* 수입 / 지출 + */}
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   <span style={{ fontWeight: 800, fontSize: 15, color: st.color }}>{s.title}</span>
-                  <button style={plusBtn(st.color)} title="대메뉴 추가" onClick={() => addGroup(s.kind)}>+</button>
+                  {editing && <button style={plusBtn(st.color)} title="대메뉴 추가" onClick={() => addGroup(s.kind)}>+</button>}
                   <span style={{ flex: 1 }} />
                   <span style={{ fontWeight: 800, fontSize: 15, color: st.color }}>{st.sign}{won(sTotal)}</span>
                 </div>
                 {s.groups.length === 0 && (
-                  <p style={{ margin: '8px 0 0', fontSize: 12, color: 'var(--text-muted)' }}>+를 눌러 대메뉴(예: {s.kind === 'income' ? '급여' : '고정비'})를 추가하세요.</p>
+                  <p style={{ margin: '8px 0 0', fontSize: 12, color: 'var(--text-muted)' }}>
+                    {editing ? `+를 눌러 대메뉴(예: ${s.kind === 'income' ? '급여' : '고정비'})를 추가하세요.` : '내역 없음'}
+                  </p>
                 )}
 
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: s.groups.length ? 10 : 0 }}>
@@ -279,25 +298,36 @@ export default function MonthlySettlement({ year: initYear, month: initMonth }) 
                       <div key={g.id} style={{ background: '#fff', borderRadius: 8, border: `1px solid ${st.border}`, padding: '8px 10px' }}>
                         {/* 대메뉴 + */}
                         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                          <input
-                            value={g.name}
-                            placeholder="대메뉴"
-                            autoFocus={focusId === g.id}
-                            onChange={(e) => update((d) => { grp(d, s.kind, g.id).name = e.target.value })}
-                            style={{ ...inputStyle, flex: 1, fontWeight: 700 }}
-                          />
-                          <button style={plusBtn(st.color)} title="소메뉴 추가" onClick={() => addItem(s.kind, g.id)}>+</button>
+                          {editing ? (
+                            <>
+                              <input
+                                value={g.name}
+                                placeholder="대메뉴"
+                                autoFocus={focusId === g.id}
+                                onChange={(e) => update((d) => { grp(d, s.kind, g.id).name = e.target.value })}
+                                style={{ ...inputStyle, flex: 1, fontWeight: 700 }}
+                              />
+                              <button style={plusBtn(st.color)} title="소메뉴 추가" onClick={() => addItem(s.kind, g.id)}>+</button>
+                            </>
+                          ) : (
+                            <span style={{ flex: 1, fontSize: 14, fontWeight: 700, color: 'var(--text-primary)' }}>{g.name || '(이름 없음)'}</span>
+                          )}
                           <span style={{ minWidth: 90, textAlign: 'right', fontSize: 13, fontWeight: 700, color: st.color, whiteSpace: 'nowrap' }}>
                             {won(gTotal)}
                             <span style={{ marginLeft: 4, fontSize: 10, fontWeight: 500, color: 'var(--text-muted)' }}>{pct.toFixed(0)}%</span>
                           </span>
-                          <button style={xBtn} title="대메뉴 삭제" onClick={() => removeGroup(s.kind, g)}>×</button>
+                          {editing && <button style={xBtn} title="대메뉴 삭제" onClick={() => removeGroup(s.kind, g)}>×</button>}
                         </div>
 
                         {/* 소메뉴 (항목 + 금액) */}
                         {g.items.length > 0 && (
                           <div style={{ display: 'flex', flexDirection: 'column', gap: 5, marginTop: 7, paddingLeft: 14, borderLeft: `2px solid ${st.border}`, marginLeft: 4 }}>
-                            {g.items.map((it) => (
+                            {g.items.map((it) => !editing ? (
+                              <div key={it.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, fontSize: 13 }}>
+                                <span style={{ color: 'var(--text-secondary)' }}>{it.name || '(항목)'}</span>
+                                <span style={{ fontWeight: 600, color: 'var(--text-primary)', whiteSpace: 'nowrap' }}>{won(it.amount || 0)}</span>
+                              </div>
+                            ) : (
                               <div key={it.id} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                                 <input
                                   value={it.name}
