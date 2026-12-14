@@ -4,6 +4,7 @@ import { PieChart, Pie, Cell, Tooltip, Legend, ResponsiveContainer, BarChart, Ba
 import { useTransactions } from '../hooks/useTransactions'
 import { getTransactions, getCategories } from '../api/client'
 import PeriodChart from '../components/PeriodChart'
+import MonthlySettlement from '../components/MonthlySettlement'
 import { getMatchSet } from '../utils/categoryUtils'
 
 const PIE_COLORS = [
@@ -18,6 +19,7 @@ export default function StatisticsPage() {
   const [year, setYear] = useState(today.year())
   const [month, setMonth] = useState(today.month() + 1)
   const [period, setPeriod] = useState('monthly')
+  const [tab, setTab] = useState('stats') // 'stats' | 'settlement'
   const [monthlyData, setMonthlyData] = useState([])
   const [loadingMonthly, setLoadingMonthly] = useState(false)
   const [selectedCat, setSelectedCat] = useState(null)
@@ -153,6 +155,18 @@ export default function StatisticsPage() {
 
   return (
     <div className="page">
+      {/* 통계 / 월결산 탭 */}
+      <div style={{ display: 'flex', borderBottom: '1px solid var(--border)' }}>
+        {[['stats', '통계'], ['settlement', '월결산']].map(([val, label]) => (
+          <button key={val} onClick={() => setTab(val)}
+            style={{ flex: 1, padding: '10px 0', fontSize: 14, fontWeight: tab === val ? 700 : 500, cursor: 'pointer',
+              background: 'none', border: 'none', borderBottom: `2.5px solid ${tab === val ? 'var(--accent)' : 'transparent'}`,
+              color: tab === val ? 'var(--accent)' : 'var(--text-muted)', marginBottom: -1 }}>
+            {label}
+          </button>
+        ))}
+      </div>
+
       {/* 월 네비게이션 */}
       <div className="month-nav">
         <button onClick={handlePrev}>◀</button>
@@ -160,6 +174,7 @@ export default function StatisticsPage() {
         <button onClick={handleNext}>▶</button>
       </div>
 
+      {tab === 'settlement' ? <MonthlySettlement year={year} month={month} /> : (<>
       {/* 수입 / 지출 현황 차트 */}
       <div className="card card-section">
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
@@ -402,6 +417,7 @@ export default function StatisticsPage() {
           </div>
         </div>
       )}
+      </>)}
     </div>
   )
 }
