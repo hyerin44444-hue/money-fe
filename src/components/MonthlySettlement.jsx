@@ -130,7 +130,7 @@ export default function MonthlySettlement({ year: initYear, month: initMonth }) 
         res.data.forEach((r) => { map[ymKey(r.year, r.month)] = r.text })
         setAll(map)
       })
-      .catch(() => setError('월결산을 불러오지 못했습니다.'))
+      .catch((e) => setError(`월결산을 불러오지 못했습니다. ${e.response?.data?.detail || e.message || ''}`))
       .finally(() => setLoading(false))
   }, [])
 
@@ -164,8 +164,8 @@ export default function MonthlySettlement({ year: initYear, month: initMonth }) 
       setDoc(reloaded)
       setSavedJson(JSON.stringify(cleanDoc(reloaded)))
       setEditing(false)
-    } catch {
-      setError('저장하지 못했습니다. 잠시 후 다시 시도해 주세요.')
+    } catch (e) {
+      setError(`저장하지 못했습니다. ${e.response?.data?.detail || e.message || ''}`)
     } finally {
       setSaving(false)
     }
