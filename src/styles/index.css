@@ -355,6 +355,7 @@ button { cursor: pointer; font-family: inherit; }
 .tx-row .amount.income { color: #1d4ed8; font-weight: 700; }
 .tx-row .amount.expense { color: var(--red); font-weight: 700; }
 .tx-row .note { color: var(--text-muted); }
+.tx-mobile-tags { display: none; gap: 4px; margin-left: 4px; font-size: 10px; font-weight: 600; vertical-align: middle; }
 .tx-row .actions { white-space: nowrap; }
 
 .empty {
@@ -1582,9 +1583,12 @@ button { cursor: pointer; font-family: inherit; }
     max-width: 100%;
   }
   .tx-table { min-width: 0; width: 100%; }
-  .tx-table th:nth-child(4),
-  .tx-table td:nth-child(4) { display: none; }
+  /* 모바일: 구분(2번째) 칸은 숨기고 메모를 보여준다. 수입/지출은 금액 색으로 구분 */
+  .tx-table th:nth-child(2),
+  .tx-table td:nth-child(2) { display: none; }
   .tx-table th, .tx-table td { padding: 8px; font-size: 12px; white-space: nowrap; }
+  .tx-table td.note { white-space: normal; word-break: break-all; min-width: 80px; }
+  .tx-mobile-tags { display: inline-flex !important; }
 
   /* ── 달력 ── */
   .calendar-card { padding: 10px !important; }

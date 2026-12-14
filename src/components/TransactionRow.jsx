@@ -32,7 +32,17 @@ export default function TransactionRow({ transaction, onEdit, onDelete, isFixed 
         )}
       </td>
       <td>{categoryLabel}</td>
-      <td className="note">{note || '-'}</td>
+      <td className="note">
+        {note || '-'}
+        {/* 모바일에서는 구분 칸을 숨기므로 태그를 메모 옆에 작게 표시 */}
+        {(isFixed || is_irregular || from_emergency) && (
+          <span className="tx-mobile-tags">
+            {isFixed && <span style={{ color: '#4f86f7' }}>고정비</span>}
+            {is_irregular && <span style={{ color: '#ea580c' }}>비정기</span>}
+            {from_emergency && <span style={{ color: '#d97706' }}>비상금</span>}
+          </span>
+        )}
+      </td>
       <td className={`amount ${type}`}>
         {isIncome ? '+' : '-'}{Number(amount).toLocaleString('ko-KR')}원
       </td>
