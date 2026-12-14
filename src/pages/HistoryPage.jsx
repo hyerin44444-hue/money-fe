@@ -21,6 +21,10 @@ export default function HistoryPage() {
   const [showApplyModal, setShowApplyModal] = useState(false)
   const [checkedIds, setCheckedIds] = useState(new Set())
   const [applying, setApplying] = useState(false)
+  const [typeTab, setTypeTab] = useState('all') // 'all' | 'income' | 'expense'
+
+  // 탭을 바꾸면 그 탭에 없는 카테고리가 선택돼 있을 수 있으므로 카테고리 선택 초기화
+  useEffect(() => { setSelectedParents(new Set()); setSelectedSubs(new Set()) }, [typeTab])
 
   useEffect(() => {
     getFixedExpenses().then((res) => {
@@ -35,7 +39,10 @@ export default function HistoryPage() {
     addTransaction, editTransaction, removeTransaction, refresh,
   } = useTransactions(year, month)
 
-  const txCatSet = new Set(transactions.map((t) => t.category))
+  const tabTransactions = typeTab === 'all' ? transactions : transactions.filter((t) => t.type === typeTab)
+  const tabCount = (type) => (type === 'all' ? transactions : transactions.filter((t) => t.type === type)).length
+
+  const txCatSet = new Set(tabTransactions.map((t) => t.category))
 
   // 1단계: 부모 카테고리 목록 (하위가 있는 것도 포함)
   const parentOptions = (() => {
@@ -51,7 +58,7 @@ export default function HistoryPage() {
   // 필터 집합 (여러 카테고리 선택 가능)
   const activeFilter = getMultiMatchSet(selectedParents, selectedSubs, categories)
 
-  const filtered = transactions
+  const filtered = tabTransactions
     .filter((t) => !activeFilter || activeFilter.has(t.category))
     .filter((t) => irregularFilter === 'all' ? true : irregularFilter === 'irregular' ? t.is_irregular : !t.is_irregular)
     .filter((t) => fixedFilter === 'all' ? true : fixedFilter === 'fixed' ? fixedNames.has(t.note) : !fixedNames.has(t.note))
@@ -127,7 +134,23 @@ export default function HistoryPage() {
         }}>▶</button>
       </div>
 
-{/* 카테고리 필터 + 버튼 */}
+      {/* 전체 / 수입 / 지출 탭 */}
+      <div style={{ display: 'flex', borderBottom: '1px solid var(--border)' }}>
+        {[['all', '전체'], ['income', '수입'], ['expense', '지출']].map(([val, label]) => {
+          const active = typeTab === val
+          const color = val === 'income' ? '#1e88e5' : val === 'expense' ? 'var(--red)' : 'var(--accent)'
+          return (
+            <button key={val} onClick={() => setTypeTab(val)}
+              style={{ flex: 1, padding: '10px 0', fontSize: 14, fontWeight: active ? 700 : 500, cursor: 'pointer',
+                background: 'none', border: 'none', borderBottom: `2.5px solid ${active ? color : 'transparent'}`,
+                color: active ? color : 'var(--text-muted)', marginBottom: -1 }}>
+              {label} <span style={{ fontSize: 12, fontWeight: 500 }}>{tabCount(val)}</span>
+            </button>
+          )
+        })}
+      </div>
+
+      {/* 카테고리 필터 + 버튼 */}
       <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
         <button className="btn secondary" onClick={handleExportCSV}>📥 CSV</button>
         <button className="btn secondary" onClick={openApplyModal}>📌 고정비 반영</button>
