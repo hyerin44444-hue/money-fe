@@ -19,7 +19,7 @@ export default function StatisticsPage() {
   const [year, setYear] = useState(today.year())
   const [month, setMonth] = useState(today.month() + 1)
   const [period, setPeriod] = useState('monthly')
-  const [tab, setTab] = useState('stats') // 'stats' | 'settlement'
+  const [tab, setTab] = useState('settlement') // 'stats' | 'settlement' (기본: 월결산)
   const [monthlyData, setMonthlyData] = useState([])
   const [loadingMonthly, setLoadingMonthly] = useState(false)
   const [selectedCat, setSelectedCat] = useState(null)
