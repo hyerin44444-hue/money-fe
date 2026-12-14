@@ -23,8 +23,35 @@ const emptyDoc = () => ({
   ],
 })
 
+// 아직 작성하지 않은 달의 기본 구성 (금액은 0, 직접 입력)
+const TEMPLATE = {
+  income: [
+    ['수입', ['월급', '기타수입']],
+  ],
+  expense: [
+    ['생활비', ['주거비', '생활비', '식비', '시현', '교통비', '교육비']],
+    ['보험', ['보험']],
+    ['통신/렌탈', ['통신', '렌탈']],
+    ['용돈', ['시/혜/준', '돌봄', '아버님수술비']],
+    ['경조사', ['']],
+  ],
+  savings: [
+    ['주식', ['']],
+  ],
+}
+
+const templateDoc = () => {
+  const doc = emptyDoc()
+  doc.sections.forEach((s) => {
+    s.groups = (TEMPLATE[s.kind] || []).map(([name, items]) => ({
+      id: newId(), name, items: items.map((n) => ({ id: newId(), name: n, amount: 0 })),
+    }))
+  })
+  return doc
+}
+
 function loadDoc(text) {
-  if (!text) return emptyDoc()
+  if (!text) return templateDoc()
   try {
     const obj = JSON.parse(text)
     if (obj && Array.isArray(obj.sections)) {
@@ -55,7 +82,8 @@ const docTotals = (doc) => {
   const savings = sectionTotal(doc.sections.find((s) => s.kind === 'savings'))
   return { income, expense, savings, balance: income - expense - savings }
 }
-const docHasData = (doc) => doc.sections.some((s) => s.groups.length > 0)
+// 금액이 하나라도 들어가 있어야 "작성됨"으로 본다 (기본 구성만 있는 달은 미작성)
+const docHasData = (doc) => doc.sections.some((s) => s.groups.some((g) => g.items.some((it) => Number(it.amount))))
 // 저장할 때는 이름·금액이 모두 빈 줄은 뺀다
 const cleanDoc = (doc) => ({
   version: 2,
