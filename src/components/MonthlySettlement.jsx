@@ -7,7 +7,9 @@ import { parseSettlement, parseKoreanAmount } from '../utils/settlementParser'
 // text 컬럼에 JSON으로 저장:
 // { version: 2, sections: [
 //     { kind: 'income',  title: '수입', groups: [ { id, name: '급여', items: [ { id, name: '월급', amount: 40000000 } ] } ] },
-//     { kind: 'expense', title: '지출', groups: [...] } ] }
+//     { kind: 'expense', title: '지출', groups: [...] },
+//     { kind: 'savings', title: '저축', groups: [...] } ] }
+// 잔액 = 수입 - 지출 - 저축
 // 예전 자유 형식 텍스트로 저장된 달은 읽을 때 자동으로 변환한다.
 
 const newId = () => Math.random().toString(36).slice(2, 10)
@@ -17,6 +19,7 @@ const emptyDoc = () => ({
   sections: [
     { kind: 'income', title: '수입', groups: [] },
     { kind: 'expense', title: '지출', groups: [] },
+    { kind: 'savings', title: '저축', groups: [] },
   ],
 })
 
@@ -38,7 +41,7 @@ function loadDoc(text) {
   parseSettlement(text).sections.forEach((s) => {
     const target = doc.sections.find((d) => d.kind === s.kind)
     if (!target || s.items.length === 0) return
-    const name = /^(수입|지출)$/.test(s.title) ? '기타' : s.title
+    const name = /^(수입|지출|저축)$/.test(s.title) ? '기타' : s.title
     target.groups.push({ id: newId(), name, items: s.items.map((it) => ({ id: newId(), name: it.name, amount: it.amount })) })
   })
   return doc
@@ -49,7 +52,8 @@ const sectionTotal = (s) => s.groups.reduce((t, g) => t + groupTotal(g), 0)
 const docTotals = (doc) => {
   const income = sectionTotal(doc.sections.find((s) => s.kind === 'income'))
   const expense = sectionTotal(doc.sections.find((s) => s.kind === 'expense'))
-  return { income, expense, balance: income - expense }
+  const savings = sectionTotal(doc.sections.find((s) => s.kind === 'savings'))
+  return { income, expense, savings, balance: income - expense - savings }
 }
 const docHasData = (doc) => doc.sections.some((s) => s.groups.length > 0)
 // 저장할 때는 이름·금액이 모두 빈 줄은 뺀다
@@ -67,6 +71,7 @@ const cleanDoc = (doc) => ({
 const KIND = {
   income: { color: '#1d4ed8', bg: '#eff6ff', border: '#bfdbfe', sign: '+' },
   expense: { color: '#dc2626', bg: '#fef2f2', border: '#fecaca', sign: '-' },
+  savings: { color: '#7c3aed', bg: '#f5f3ff', border: '#ddd6fe', sign: '' },
 }
 const won = (n) => `${Number(n).toLocaleString('ko-KR')}원`
 const short = (n) => {
@@ -233,6 +238,7 @@ export default function MonthlySettlement({ year: initYear, month: initMonth }) 
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                     <div className="monthly-cell-row"><span>수입</span><span style={{ color: '#1d4ed8' }}>{short(t.income)}</span></div>
                     <div className="monthly-cell-row"><span>지출</span><span style={{ color: '#dc2626' }}>{short(t.expense)}</span></div>
+                    <div className="monthly-cell-row"><span>저축</span><span style={{ color: '#7c3aed' }}>{short(t.savings)}</span></div>
                     <div className="monthly-cell-row"><span>잔액</span><span style={{ color: t.balance >= 0 ? '#16a34a' : '#dc2626' }}>{short(t.balance)}</span></div>
                   </div>
                 ) : (
@@ -262,8 +268,8 @@ export default function MonthlySettlement({ year: initYear, month: initMonth }) 
         </div>
 
         {/* 요약 */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8, textAlign: 'center', padding: '10px 0 14px', marginBottom: 14, borderBottom: '1px solid var(--border)' }}>
-          {[['수입', totals.income, '#1d4ed8'], ['지출', totals.expense, '#dc2626'], ['잔액', totals.balance, totals.balance >= 0 ? '#16a34a' : '#dc2626']].map(([label, v, color]) => (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: 8, textAlign: 'center', padding: '10px 0 14px', marginBottom: 14, borderBottom: '1px solid var(--border)' }}>
+          {[['수입', totals.income, '#1d4ed8'], ['지출', totals.expense, '#dc2626'], ['저축', totals.savings, '#7c3aed'], ['잔액', totals.balance, totals.balance >= 0 ? '#16a34a' : '#dc2626']].map(([label, v, color]) => (
             <div key={label}>
               <p style={{ margin: '0 0 2px', fontSize: 12, color: 'var(--text-muted)' }}>{label}</p>
               <p style={{ margin: 0, fontSize: 17, fontWeight: 800, color }}>{won(v)}</p>
@@ -286,7 +292,7 @@ export default function MonthlySettlement({ year: initYear, month: initMonth }) 
                 </div>
                 {s.groups.length === 0 && (
                   <p style={{ margin: '8px 0 0', fontSize: 12, color: 'var(--text-muted)' }}>
-                    {editing ? `+를 눌러 대메뉴(예: ${s.kind === 'income' ? '급여' : '고정비'})를 추가하세요.` : '내역 없음'}
+                    {editing ? `+를 눌러 대메뉴(예: ${{ income: '급여', expense: '고정비', savings: '적금' }[s.kind]})를 추가하세요.` : '내역 없음'}
                   </p>
                 )}
 

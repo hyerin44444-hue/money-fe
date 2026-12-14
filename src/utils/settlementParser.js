@@ -29,6 +29,7 @@ export function parseKoreanAmount(str) {
 export function sectionKind(title) {
   if (/수입/.test(title)) return 'income'
   if (/지출|소비|비용/.test(title)) return 'expense'
+  if (/저축|적금|저금/.test(title)) return 'savings'
   return 'other'
 }
 
