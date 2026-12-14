@@ -12,6 +12,7 @@ export default function SavingsCard() {
   const [showEmForm, setShowEmForm] = useState(false)
   const [emForm, setEmForm] = useState({ amount: String(EMERGENCY_MONTHLY), date: dayjs().format('YYYY-MM-DD') })
   const [submittingEm, setSubmittingEm] = useState(false)
+  const [emOpen, setEmOpen] = useState(false)
   const [showForm, setShowForm] = useState(false)
   const [form, setForm] = useState({ name: '', amount: '', date: dayjs().format('YYYY-MM-DD'), is_stock: false })
   const [submitting, setSubmitting] = useState(false)
@@ -121,7 +122,17 @@ export default function SavingsCard() {
         {emRecords.length === 0 ? (
           <p className="savings-empty" style={{ marginTop: 10 }}>아직 비상금 입금 내역이 없습니다.</p>
         ) : (
-          <div style={{ marginTop: 10, display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <div style={{ marginTop: 10, background: '#fff', borderRadius: 8, border: '1px solid #fde68a' }}>
+            {/* 상세 내역 헤더 (클릭으로 펼치기) */}
+            <div
+              onClick={() => setEmOpen((p) => !p)}
+              style={{ padding: '8px 12px', cursor: 'pointer', display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 13 }}
+            >
+              <span style={{ fontWeight: 600 }}>입출금 내역 <span style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 400 }}>{emRecords.length}건</span></span>
+              <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>{emOpen ? '▲' : '▼'}</span>
+            </div>
+            {emOpen && (
+            <div style={{ borderTop: '1px solid #fde68a', padding: '8px 12px', display: 'flex', flexDirection: 'column', gap: 6 }}>
             {emRecords.map((r) => (
               <div key={r.id} className="savings-record">
                 <span className="sr-date">{dayjs(r.date).format('YYYY.MM.DD')}</span>
@@ -132,6 +143,8 @@ export default function SavingsCard() {
                   : <button className="btn-icon danger" onClick={() => handleDelete(r.id, `${dayjs(r.date).format('YYYY.MM.DD')} 비상금`)}>🗑️</button>}
               </div>
             ))}
+            </div>
+            )}
           </div>
         )}
       </div>
