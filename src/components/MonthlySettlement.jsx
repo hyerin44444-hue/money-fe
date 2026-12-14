@@ -399,7 +399,7 @@ export default function MonthlySettlement({ year: initYear, month: initMonth }) 
             <textarea
               value={doc.memo}
               onChange={(e) => { const v = e.target.value; update((d) => { d.memo = v }) }}
-              placeholder="예) 이번 달은 아버님 수술비 때문에 용돈 지출이 컸음"
+              placeholder="예) 이번 달은 여행 때문에 지출이 컸음"
               rows={4}
               style={{ ...inputStyle, width: '100%', boxSizing: 'border-box', fontSize: 14, lineHeight: 1.6, fontFamily: 'inherit', resize: 'vertical' }}
             />
