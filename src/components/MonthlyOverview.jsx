@@ -10,35 +10,50 @@ const fmt = (n) => {
   return n.toLocaleString()
 }
 
+// 이번 달을 마지막 칸으로 하는 최근 12개월 (예: 2027년 1월이면 2026.02 ~ 2027.01)
 export default function MonthlyOverview({ year, currentMonth }) {
   const [rows, setRows] = useState([])
   const today = dayjs()
+  const endYear = today.year()
+  const endMonth = today.month() + 1
+  const window12 = Array.from({ length: 12 }, (_, i) => {
+    const d = dayjs(`${endYear}-${endMonth}-01`).subtract(11 - i, 'month')
+    return { year: d.year(), month: d.month() + 1 }
+  })
+  const startYear = window12[0].year
 
   useEffect(() => {
-    Promise.all([getMonthlySummary(year), getSavings()]).then(([summaryRes, savingsRes]) => {
+    const years = [...new Set(window12.map((w) => w.year))]
+    Promise.all([...years.map((y) => getMonthlySummary(y)), getSavings()]).then((results) => {
+      const savingsRes = results.pop()
+      const key = (y, m) => `${y}-${m}`
+
+      const summaryByKey = {}
+      results.forEach((res) => res.data.forEach((item) => { summaryByKey[key(item.year, item.month)] = item }))
+
       // 월별 적금 합산
-      const savingsByMonth = {}
-      const emergencyByMonth = {}
+      const savingsByKey = {}
+      const emergencyByKey = {}
       savingsRes.data.forEach((group) => {
-        const target = group.name === EMERGENCY ? emergencyByMonth : savingsByMonth
+        const target = group.name === EMERGENCY ? emergencyByKey : savingsByKey
         group.records.forEach((r) => {
-          const m = parseInt(r.date.split('-')[1], 10)
-          const y = parseInt(r.date.split('-')[0], 10)
-          if (y === year) target[m] = (target[m] || 0) + Number(r.amount)
+          const [y, m] = r.date.split('-').map((v) => parseInt(v, 10))
+          target[key(y, m)] = (target[key(y, m)] || 0) + Number(r.amount)
         })
       })
 
       setRows(
-        summaryRes.data.map((item) => ({
-          month: item.month,
-          income: item.income,
-          expense: item.expense,
-          savings: savingsByMonth[item.month] || 0,
-          emergency: emergencyByMonth[item.month] || 0,
+        window12.map(({ year: y, month: m }) => ({
+          year: y,
+          month: m,
+          income: summaryByKey[key(y, m)]?.income || 0,
+          expense: summaryByKey[key(y, m)]?.expense || 0,
+          savings: savingsByKey[key(y, m)] || 0,
+          emergency: emergencyByKey[key(y, m)] || 0,
         }))
       )
     })
-  }, [year])
+  }, [endYear, endMonth])
 
   const totalIncome = rows.reduce((s, r) => s + (r.income || 0), 0)
   const totalExpense = rows.reduce((s, r) => s + (r.expense || 0), 0)
@@ -49,7 +64,12 @@ export default function MonthlyOverview({ year, currentMonth }) {
   return (
     <div className="card card-section">
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: 16 }}>
-        <h2 style={{ margin: 0, fontSize: 16, color: 'var(--text-primary)' }}>{year}년 월별 현황</h2>
+        <h2 style={{ margin: 0, fontSize: 16, color: 'var(--text-primary)' }}>
+          월별 현황
+          <span style={{ marginLeft: 6, fontSize: 12, fontWeight: 500, color: 'var(--text-muted)' }}>
+            {String(startYear).slice(2)}.{String(window12[0].month).padStart(2, '0')} ~ {String(endYear).slice(2)}.{String(endMonth).padStart(2, '0')}
+          </span>
+        </h2>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, fontSize: 12, color: 'var(--text-secondary)', flexWrap: 'wrap' }}>
           <span>
             수입 <span style={{ fontWeight: 700, color: 'var(--green)' }}>{fmtWon(totalIncome)}</span>
@@ -83,16 +103,20 @@ export default function MonthlyOverview({ year, currentMonth }) {
         </div>
       </div>
       <div className="monthly-grid">
-        {rows.map((r) => {
-          const isCurrentMonth = r.month === currentMonth && year === today.year()
+        {rows.map((r, i) => {
+          // 대시보드에서 선택한 달을 강조
+          const isCurrentMonth = r.month === currentMonth && r.year === year
           const hasData = r.income > 0 || r.expense > 0 || r.savings > 0 || r.emergency !== 0
           return (
             <div
-              key={r.month}
+              key={`${r.year}-${r.month}`}
               className={`monthly-cell${isCurrentMonth ? ' monthly-cell-current' : ''}`}
               style={{ background: isCurrentMonth ? '#fff5f2' : hasData ? '#fff' : '#fafafa' }}
             >
-              <p className="monthly-cell-month">{r.month}월</p>
+              <p className="monthly-cell-month">
+                {(i === 0 || r.month === 1) && <span style={{ fontSize: 10, fontWeight: 500, marginRight: 3 }}>{String(r.year).slice(2)}년</span>}
+                {r.month}월
+              </p>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                 <div className="monthly-cell-row">
                   <span>수입</span>
