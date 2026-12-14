@@ -3,7 +3,8 @@ import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid,
   Tooltip, Legend, ResponsiveContainer, LabelList,
 } from 'recharts'
-import { getMonthlySummary, getYearlySummary } from '../api/client'
+import { getMonthlySummary, getYearlySummary, getSavings } from '../api/client'
+import { EMERGENCY } from '../utils/savingsUtils'
 
 const MONTH_LABELS = ['1월','2월','3월','4월','5월','6월','7월','8월','9월','10월','11월','12월']
 
@@ -31,33 +32,58 @@ function CustomTooltip({ active, payload, label }) {
   )
 }
 
+// 적금 기록(비상금 제외)을 keyFn이 돌려주는 키별로 합산한다. keyFn이 null을 돌려주면 제외.
+function sumSavings(groups, keyFn) {
+  const out = {}
+  groups.forEach((group) => {
+    if (group.name === EMERGENCY) return
+    group.records.forEach((r) => {
+      const [y, m, d] = r.date.split('-').map((v) => parseInt(v, 10))
+      const key = keyFn(y, m, d)
+      if (key == null) return
+      out[key] = (out[key] || 0) + Number(r.amount)
+    })
+  })
+  return out
+}
+
 export default function PeriodChart({ period, year, month, transactions }) {
   const [data, setData] = useState([])
   const [loading, setLoading] = useState(false)
 
+  const [savingsGroups, setSavingsGroups] = useState([])
+
+  useEffect(() => {
+    getSavings().then((res) => setSavingsGroups(res.data)).catch(() => setSavingsGroups([]))
+  }, [])
+
   useEffect(() => {
     if (period === 'daily') {
+      const savingsByDay = sumSavings(savingsGroups, (y, m, d) => (y === year && m === month ? d : null))
       const byDay = {}
+      const ensure = (day) => (byDay[day] ??= { income: 0, expense: 0, savings: 0 })
       transactions.forEach((tx) => {
-        const day = parseInt(tx.date.split('-')[2], 10)
-        if (!byDay[day]) byDay[day] = { income: 0, expense: 0 }
-        if (tx.type === 'income') byDay[day].income += Number(tx.amount)
-        else byDay[day].expense += Number(tx.amount)
+        const v = ensure(parseInt(tx.date.split('-')[2], 10))
+        if (tx.type === 'income') v.income += Number(tx.amount)
+        else v.expense += Number(tx.amount)
       })
+      Object.entries(savingsByDay).forEach(([day, amt]) => { ensure(Number(day)).savings += amt })
       setData(
         Object.entries(byDay)
           .sort(([a], [b]) => Number(a) - Number(b))
-          .map(([day, v]) => ({ label: `${day}일`, income: v.income, expense: v.expense }))
+          .map(([day, v]) => ({ label: `${day}일`, ...v }))
       )
     } else if (period === 'monthly') {
       setLoading(true)
       getMonthlySummary(year)
         .then((res) => {
+          const savingsByMonth = sumSavings(savingsGroups, (y, m) => (y === year ? m : null))
           setData(
             res.data.map((item) => ({
               label: MONTH_LABELS[item.month - 1],
               income: item.income,
               expense: item.expense,
+              savings: savingsByMonth[item.month] || 0,
             }))
           )
         })
@@ -66,17 +92,21 @@ export default function PeriodChart({ period, year, month, transactions }) {
       setLoading(true)
       getYearlySummary()
         .then((res) => {
+          const savingsByYear = sumSavings(savingsGroups, (y) => y)
+          const byYear = {}
+          res.data.forEach((item) => { byYear[item.year] = { income: item.income, expense: item.expense, savings: 0 } })
+          Object.entries(savingsByYear).forEach(([y, amt]) => {
+            (byYear[y] ??= { income: 0, expense: 0, savings: 0 }).savings = amt
+          })
           setData(
-            res.data.map((item) => ({
-              label: `${item.year}년`,
-              income: item.income,
-              expense: item.expense,
-            }))
+            Object.entries(byYear)
+              .sort(([a], [b]) => Number(a) - Number(b))
+              .map(([y, v]) => ({ label: `${y}년`, ...v }))
           )
         })
         .finally(() => setLoading(false))
     }
-  }, [period, year, month, transactions])
+  }, [period, year, month, transactions, savingsGroups])
 
   if (loading) return <div className="loading-msg">불러오는 중...</div>
   if (data.length === 0) return <div style={{ textAlign: 'center', color: 'var(--text-muted)', padding: '32px 0', fontSize: 14 }}>데이터가 없습니다.</div>
@@ -96,6 +126,9 @@ export default function PeriodChart({ period, year, month, transactions }) {
           </Bar>
           <Bar dataKey="expense" name="지출" fill="#ef4444" radius={[4, 4, 0, 0]} maxBarSize={32}>
             <LabelList dataKey="expense" position="top" formatter={formatBarLabel} style={{ fontSize: 10, fill: '#dc2626' }} />
+          </Bar>
+          <Bar dataKey="savings" name="적금" fill="#4f86f7" radius={[4, 4, 0, 0]} maxBarSize={32}>
+            <LabelList dataKey="savings" position="top" formatter={formatBarLabel} style={{ fontSize: 10, fill: '#2563eb' }} />
           </Bar>
         </BarChart>
       </ResponsiveContainer>

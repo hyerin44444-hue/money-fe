@@ -17,7 +17,7 @@ export default function StatisticsPage() {
   const today = dayjs()
   const [year, setYear] = useState(today.year())
   const [month, setMonth] = useState(today.month() + 1)
-  const [period, setPeriod] = useState('daily')
+  const [period, setPeriod] = useState('monthly')
   const [monthlyData, setMonthlyData] = useState([])
   const [loadingMonthly, setLoadingMonthly] = useState(false)
   const [selectedCat, setSelectedCat] = useState(null)
