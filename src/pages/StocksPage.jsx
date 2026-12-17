@@ -23,6 +23,7 @@ export default function StocksPage() {
   const [monthlyAdd, setMonthlyAdd] = useState({ nasdaq: '', sp500: '', other: '' })
   const [monthlyMonths, setMonthlyMonths] = useState({ nasdaq: '', sp500: '', other: '' })
   const [projTab, setProjTab] = useState('합계')
+  const [ownerTab, setOwnerTab] = useState('all') // 'all' 또는 소유자 이름
 
   const fetchStocks = async () => {
     setLoading(true)
@@ -80,6 +81,16 @@ export default function StocksPage() {
     acc[owner][account].push(st)
     return acc
   }, {})
+
+  // 소유자 표시 순서 (이 목록에 없는 소유자는 뒤에 가나다순, 미분류는 맨 끝)
+  const OWNER_ORDER = ['혜린', '박준규', 'isa', '개인연금-혜린', '개인연금-준규']
+  const normOwner = (o) => o.replace(/\s/g, '').toLowerCase()
+  const ownerRank = (o) => {
+    const i = OWNER_ORDER.findIndex((x) => normOwner(x) === normOwner(o))
+    return i >= 0 ? i : o === '미분류' ? 999 : 100
+  }
+  const sortedOwners = Object.keys(grouped).sort((a, b) => ownerRank(a) - ownerRank(b) || a.localeCompare(b, 'ko'))
+  const activeOwner = sortedOwners.includes(ownerTab) ? ownerTab : 'all'
 
   const allGroup = { label: '전체주식', count: enriched.length, purchase: totalPurchase, current: totalCurrent, profit: totalProfit, rate: totalRate }
 
@@ -236,6 +247,23 @@ export default function StocksPage() {
         )}
       </div>
 
+      {/* 소유자 탭 */}
+      {!loading && sortedOwners.length > 0 && (
+        <div style={{ display: 'flex', borderBottom: '1px solid var(--border)', overflowX: 'auto', WebkitOverflowScrolling: 'touch' }}>
+          {[['all', '전체', enriched.length], ...sortedOwners.map((o) => [o, o, Object.values(grouped[o]).flat().length])].map(([val, label, count]) => {
+            const active = activeOwner === val
+            return (
+              <button key={val} onClick={() => setOwnerTab(val)}
+                style={{ flex: '0 0 auto', padding: '10px 14px', fontSize: 14, fontWeight: active ? 700 : 500, cursor: 'pointer', whiteSpace: 'nowrap',
+                  background: 'none', border: 'none', borderBottom: `2.5px solid ${active ? 'var(--accent)' : 'transparent'}`,
+                  color: active ? 'var(--accent)' : 'var(--text-muted)', marginBottom: -1 }}>
+                {label} <span style={{ fontSize: 12, fontWeight: 500 }}>{count}</span>
+              </button>
+            )
+          })}
+        </div>
+      )}
+
       {/* 소유자별 그룹 */}
       {loading ? (
         <div className="loading-msg">시세 조회 중...</div>
@@ -244,7 +272,8 @@ export default function StocksPage() {
           등록된 종목이 없습니다.
         </div>
       ) : (
-        Object.entries(grouped).map(([owner, accounts]) => {
+        sortedOwners.filter((o) => activeOwner === 'all' || o === activeOwner).map((owner) => {
+          const accounts = grouped[owner]
           const ownerStocks = Object.values(accounts).flat()
           const ownerPurchase = ownerStocks.reduce((s, st) => s + (st.purchase_value || 0), 0)
           const ownerCurrent  = ownerStocks.reduce((s, st) => s + (st.current_value  || 0), 0)
